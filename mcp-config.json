@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "promptguard": {
+      "command": "/Users/sai/.local/bin/node",
+      "args": [
+        "/Users/sai/PromptGaurd/node_modules/tsx/dist/cli.mjs",
+        "/Users/sai/PromptGaurd/src/mcp/server.ts"
+      ],
+      "cwd": "/Users/sai/PromptGaurd"
+    }
+  }
+}

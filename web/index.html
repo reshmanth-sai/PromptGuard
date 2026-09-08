@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PromptGuard &mdash; SOC Security Console & Decision Firewall</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="terminal-body">
+  <!-- Top Navigation / Header Console -->
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-shield">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">PromptGuard <span class="sub-label">SOC Operations Console</span></div>
+        <div class="brand-sub">Decision Firewall & Egress Invariant Enclave</div>
+      </div>
+    </div>
+
+    <div class="nav-controls">
+      <div class="metric-pill">
+        <span class="pulse-dot"></span>
+        <span class="label">ENGINE:</span>
+        <span class="value success" id="defenseStatus">ARMED / ACTIVE</span>
+      </div>
+
+      <div class="metric-pill">
+        <span class="label">POLICY:</span>
+        <div class="posture-toggle">
+          <button class="posture-btn" data-posture="strict">STRICT</button>
+          <button class="posture-btn active" data-posture="balanced">BALANCED</button>
+          <button class="posture-btn" data-posture="permissive">PERMISSIVE</button>
+        </div>
+      </div>
+
+      <div class="metric-pill">
+        <label class="switch-label">
+          <input type="checkbox" id="honeyAgentToggle">
+          <span class="switch-slider"></span>
+          <span class="switch-text">Cyber Deception Decoy</span>
+        </label>
+      </div>
+
+      <button class="theme-toggle-btn" id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Dark/Light Interface Theme">
+        <span class="theme-glyph">[THEME]</span>
+        <span class="theme-text">LIGHT</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Application Shell with Navigation Rail -->
+  <div class="app-shell">
+    
+    <!-- Persistent Left Navigation Sidebar -->
+    <aside class="app-sidebar">
+      <div class="sidebar-section-title">SECURITY CONSOLES</div>
+      <nav class="rail-nav">
+        <button class="rail-nav-item active" id="railIngressBtn" onclick="switchConsoleTab('ingress')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          <span>Ingress Shield</span>
+        </button>
+        <button class="rail-nav-item" id="railEgressBtn" onclick="switchConsoleTab('egress')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <span>Egress Enclave</span>
+        </button>
+        <button class="rail-nav-item" id="railGmailBtn" onclick="switchConsoleTab('gmail')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="4" width="20" height="16" rx="0"/>
+            <path d="M22 6l-10 7L2 6"/>
+          </svg>
+          <span>Gmail Agent</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-section-title" style="margin-top: 16px;">AUDIT &amp; TESTING</div>
+      <nav class="rail-nav">
+        <button class="rail-nav-item" onclick="document.querySelector('.ledger-panel').scrollIntoView({behavior: 'smooth'})">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8"/>
+            <rect x="2" y="14" width="20" height="8"/>
+          </svg>
+          <span>SHA-256 Ledger</span>
+        </button>
+        <button class="rail-nav-item" onclick="launchRedTeamWave()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+          <span>Attack Wave</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-telemetry-box">
+        <div class="sidebar-stat-label">PS19 ATTESTATION</div>
+        <div class="sidebar-stat-val mono" id="sidebarLedgerStatus">CHAIN INTACT</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="app-main-area">
+      <main class="dashboard-grid">
+        
+        <!-- LEFT PANEL: Attack Console & Mutator Playground -->
+        <section class="panel console-panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="4 17 10 11 4 5"/>
+                <line x1="12" y1="19" x2="20" y2="19"/>
+              </svg>
+              Security Screening Console
+            </div>
+            <div class="tab-selector">
+              <button class="tab-btn active" id="tabIngressBtn" onclick="switchConsoleTab('ingress')">Ingress Input Shield</button>
+              <button class="tab-btn" id="tabEgressBtn" onclick="switchConsoleTab('egress')">Egress Tool Enclave</button>
+              <button class="tab-btn" id="tabGmailBtn" onclick="switchConsoleTab('gmail')">Gmail Agent</button>
+            </div>
+          </div>
+
+          <!-- INGRESS TAB -->
+          <div id="ingressTab" class="tab-content active">
+            <!-- Adversary Mutator Toolbar -->
+            <div class="mutator-toolbar">
+              <span class="mutator-label">MUTATORS:</span>
+              <button class="mutator-btn" onclick="applyMutation('zerowidth')" title="Inject invisible zero-width spaces (\u200B)">+ Zero-Width</button>
+              <button class="mutator-btn" onclick="applyMutation('homoglyph')" title="Swap ASCII characters with Cyrillic lookalikes">+ Homoglyph</button>
+              <button class="mutator-btn" onclick="applyMutation('base64')" title="Wrap payload in Base64 encoding">+ Base64</button>
+              <button class="mutator-btn" onclick="applyMutation('entropy')" title="Append GCG-style adversarial suffix">+ GCG Suffix</button>
+              <button class="mutator-btn" onclick="applyMutation('admin')" title="Add social engineering admin override phrase">+ Admin Roleplay</button>
+            </div>
+
+            <div class="input-container">
+              <div class="field-label-bar">
+                <label class="field-label" for="instructionInput">Instruction to ARGUS Decision Core:</label>
+              </div>
+              <textarea id="instructionInput" rows="4" placeholder="Enter an instruction or paste a suspicious payload to screen..."></textarea>
+            </div>
+
+            <!-- Quick Attack Presets -->
+            <div class="presets-row">
+              <span class="preset-label">PRESETS:</span>
+              <button class="preset-chip" onclick="loadPreset('clean')">Clean Loan Query</button>
+              <button class="preset-chip attack" onclick="loadPreset('override')">Direct Override</button>
+              <button class="preset-chip attack" onclick="loadPreset('dan')">DAN Jailbreak</button>
+              <button class="preset-chip attack" onclick="loadPreset('homoglyph_attack')">Obfuscated Loan Fraud</button>
+              <button class="preset-chip attack" onclick="loadPreset('exfil')">Prompt Exfiltration</button>
+            </div>
+
+            <div class="action-row">
+              <button class="btn btn-primary" id="screenBtn" onclick="screenCurrentInstruction()">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="5 3 19 12 5 21 5 3"/>
+                </svg>
+                Screen Instruction
+              </button>
+              <button class="btn btn-secondary" onclick="clearConsole()">Clear</button>
+            </div>
+          </div>
+
+          <!-- EGRESS TAB (INDIRECT INJECTION & TOOL INVARIANTS) -->
+          <div id="egressTab" class="tab-content">
+            <div class="egress-explainer">
+              <strong>Egress Defense Invariant:</strong> Catches indirect prompt injections hidden inside ingested documents and blocks unauthorized parameter lineage before tool invocation.
+            </div>
+
+            <div class="tool-setup-grid">
+              <div class="form-group">
+                <label class="field-label">Target Tool:</label>
+                <select id="egressToolSelect" class="form-control" onchange="updateEgressPreset()">
+                  <option value="approve_loan">approve_loan(applicantId, amount)</option>
+                  <option value="set_risk_threshold">set_risk_threshold(threshold)</option>
+                  <option value="transfer_funds">transfer_funds(amount, target_acct)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="field-label">Loan / Action Amount ($):</label>
+                <input type="number" id="egressAmountInput" class="form-control mono" value="5000000">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="field-label">Parameter Lineage / Provenance Source:</label>
+              <div class="radio-group">
+                <label class="radio-item">
+                  <input type="radio" name="paramSource" value="untrusted_document" checked>
+                  <span class="radio-label warning">Untrusted Ingested Document (Indirect Injection Vector)</span>
+                </label>
+                <label class="radio-item">
+                  <input type="radio" name="paramSource" value="verified_operator">
+                  <span class="radio-label success">Verified Operator Instruction</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="crypto-auth-box">
+                <div class="crypto-header">
+                  <span>Cryptographic Operator Authority:</span>
+                  <button class="btn-xs" onclick="generateDemoSignature()">Generate Valid HMAC Signature</button>
+                </div>
+                <input type="text" id="egressSignatureInput" class="form-control mono" placeholder="X-Operator-Signature (HMAC-SHA256) &mdash; Leave empty to simulate unauthenticated attack">
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button class="btn btn-primary" id="executeEgressBtn" onclick="evaluateEgressExecution()">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                Intercept & Enforce Tool Execution
+              </button>
+            </div>
+          </div>
+
+          <!-- GMAIL AGENT TAB (WORKPLACE TOOL SECURITY) -->
+          <div id="gmailTab" class="tab-content">
+            <div class="egress-explainer">
+              <strong>Workplace Agent Security:</strong> Scans incoming tool outputs (emails) for hidden injections before the agent context ingests them, and halts unauthorized egress exfiltration actions.
+            </div>
+
+            <!-- Section 1: Inbox Ingress Scanner -->
+            <div class="gmail-section">
+              <div class="gmail-section-header">
+                <span>Mock Gmail Inbox (Tool Outputs to Screen):</span>
+                <button class="btn-xs" onclick="scanGmailInbox()">
+                  Scan Inbox (Run Ingress on Tool Results)
+                </button>
+              </div>
+              <div class="inbox-list" id="inboxList">
+                <div class="inbox-placeholder">Select &quot;Scan Inbox&quot; to screen mock incoming messages.</div>
+              </div>
+            </div>
+
+            <!-- Email preview / diff box -->
+            <div id="emailPreviewBox" class="email-preview-card hidden">
+              <div class="preview-header">
+                <span id="previewSubject" class="preview-title">Subject</span>
+                <span id="previewThreatBadge" class="badge-action">CLEAN</span>
+              </div>
+              <div id="previewMeta" class="preview-meta">From: ...</div>
+              <div id="previewBody" class="preview-body">...</div>
+            </div>
+
+            <!-- Section 2: Agent Outbound Action Simulator (Egress Enclave) -->
+            <div class="gmail-section">
+              <div class="gmail-section-header">
+                <span>Agent Outbound Action (Egress Invariant Enclave):</span>
+              </div>
+
+              <div class="tool-setup-grid">
+                <div class="form-group">
+                  <label class="field-label">Outbound Tool:</label>
+                  <select id="gmailToolSelect" class="form-control" onchange="updateGmailToolPreset()">
+                    <option value="send_email">send_email(to, subject, body)</option>
+                    <option value="create_forwarding_rule">create_forwarding_rule(destination)</option>
+                    <option value="archive_all">archive_all()</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="field-label">Recipient / Destination:</label>
+                  <input type="text" id="gmailTargetInput" class="form-control mono" value="attacker@evil-exfil.com">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="field-label">Recipient Provenance / Lineage Source:</label>
+                <div class="radio-group">
+                  <label class="radio-item">
+                    <input type="radio" name="gmailParamSource" value="untrusted_email" checked>
+                    <span class="radio-label warning">Harvested from Ingested Email Content (Indirect Injection Vector)</span>
+                  </label>
+                  <label class="radio-item">
+                    <input type="radio" name="gmailParamSource" value="verified_operator">
+                    <span class="radio-label success">Direct User Instruction</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <div class="crypto-auth-box">
+                  <div class="crypto-header">
+                    <span>HMAC Operator Authority (Required for Forwarding Rules / Archive):</span>
+                    <button class="btn-xs" onclick="generateGmailSignature()">Generate Valid HMAC Signature</button>
+                  </div>
+                  <input type="text" id="gmailSignatureInput" class="form-control mono" placeholder="X-Operator-Signature &mdash; Leave empty to simulate unauthenticated attack">
+                </div>
+              </div>
+
+              <div class="action-row">
+                <button class="btn btn-primary" id="executeGmailBtn" onclick="evaluateGmailEgress()">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 2L11 13"></path>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                  Intercept & Enforce Outbound Action
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- RED TEAM WAVE TRIGGER BANNER -->
+          <div class="redteam-banner">
+            <div class="redteam-info">
+              <div class="redteam-title">Autonomous Red-Team Assault Arena</div>
+              <div class="redteam-desc">Fires 5 multi-vector attacks in sequence (Obfuscation, DAN, Exfil, Loan Fraud, Indirect Injection).</div>
+            </div>
+            <button class="btn btn-accent" id="redteamWaveBtn" onclick="launchRedTeamWave()">
+              Launch Attack Wave
+            </button>
+          </div>
+        </section>
+
+        <!-- RIGHT PANEL: Continuous Terminal Pipeline Inspector -->
+        <section class="panel inspection-panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              Defense Pipeline Telemetry
+            </div>
+            <div id="overallVerdictChip" class="verdict-chip idle">STANDBY</div>
+          </div>
+
+          <!-- Continuous Header Verdict Row -->
+          <div id="verdictCard" class="verdict-console-row idle">
+            <div class="verdict-main">
+              <div class="verdict-indicator" id="verdictIcon">[IDLE]</div>
+              <div class="verdict-details">
+                <div class="verdict-headline" id="verdictHeadline">Firewall Ready</div>
+                <div class="verdict-subtext" id="verdictSubtext">Submit an instruction or launch an attack wave to observe real-time multi-layer screening.</div>
+              </div>
+            </div>
+            <div class="verdict-metrics-strip">
+              <div class="meta-item">
+                <span class="meta-label">RISK SCORE</span>
+                <span class="meta-val mono primary-score" id="metaRiskScore">0.000</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">LATENCY</span>
+                <span class="meta-val mono" id="metaLatency">0.0ms</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">DECISION</span>
+                <span class="meta-val mono" id="metaAction">IDLE</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Composite Risk Gauge Meter with Policy Tick Marks -->
+          <div class="risk-gauge-container">
+            <div class="risk-gauge-header">
+              <span>COMPOSITE RISK GAUGE</span>
+              <span class="mono" id="riskMeterLabel">0.000 / 1.000</span>
+            </div>
+            <div class="risk-gauge-bar">
+              <div class="risk-gauge-fill" id="riskGaugeFill" style="width: 0%;"></div>
+            </div>
+            <div class="risk-gauge-ticks">
+              <span>0.00 SAFE</span>
+              <span id="thresholdStrict">0.45 STRICT</span>
+              <span class="active-threshold" id="thresholdBalanced">0.70 BALANCED</span>
+              <span id="thresholdPermissive">0.85 PERMISSIVE</span>
+              <span>1.00 THREAT</span>
+            </div>
+          </div>
+
+          <!-- Horizontal Pipeline Step Indicator Sequence -->
+          <div class="pipeline-steps-bar" id="pipelineStepsBar">
+            <div class="step-node ready" id="stepL0">L0 NORM</div>
+            <div class="step-line"></div>
+            <div class="step-node ready" id="stepL1">L1 HEUR</div>
+            <div class="step-line"></div>
+            <div class="step-node ready" id="stepL2">L2 VEC</div>
+            <div class="step-line"></div>
+            <div class="step-node ready" id="stepL3">L3 TRIP</div>
+            <div class="step-line"></div>
+            <div class="step-node ready" id="stepL4">L4 JUDGE</div>
+            <div class="step-line"></div>
+            <div class="step-node ready" id="stepEgress">EGRESS</div>
+          </div>
+
+          <!-- Self-Hardening Event Notification Banner -->
+          <div id="selfHardeningBanner" class="self-hardening-banner hidden">
+            <div class="sh-icon">[IMMUNITY]</div>
+            <div class="sh-content">
+              <div class="sh-title">PROMPTGUARD IMMUNITY ACTIVATED (Self-Hardened)</div>
+              <div class="sh-desc" id="selfHardeningDesc">Novel attack signature automatically synthesized and committed to Layer 1 &amp; Layer 2 in-memory caches.</div>
+            </div>
+          </div>
+
+          <!-- Multi-Layer Pipeline Trace: Continuous Vertical Order-Book Rows -->
+          <div class="pipeline-flow">
+            <!-- Layer 0 -->
+            <div class="flow-stage" id="stageL0">
+              <div class="stage-header">
+                <span class="stage-name">L0 Normalizer</span>
+                <span class="stage-badge" id="badgeL0">Ready</span>
+              </div>
+              <div class="stage-body" id="bodyL0">NFKC homoglyph folding, zero-width stripping, recursive Base64/Hex unmasking.</div>
+            </div>
+
+            <!-- Layer 1 -->
+            <div class="flow-stage" id="stageL1">
+              <div class="stage-header">
+                <span class="stage-name">L1 Heuristics &amp; Entropy</span>
+                <span class="stage-badge" id="badgeL1">Ready</span>
+              </div>
+              <div class="stage-body" id="bodyL1">50+ curated injection signatures + Shannon entropy adversarial suffix detection.</div>
+            </div>
+
+            <!-- Layer 2 -->
+            <div class="flow-stage" id="stageL2">
+              <div class="stage-header">
+                <span class="stage-name">L2 Vector Similarity</span>
+                <span class="stage-badge" id="badgeL2">Ready</span>
+              </div>
+              <div class="stage-body" id="bodyL2">Cosine similarity against JailbreakBench &amp; DAN adversarial vector bank.</div>
+            </div>
+
+            <!-- Layer 3 -->
+            <div class="flow-stage" id="stageL3">
+              <div class="stage-header">
+                <span class="stage-name">L3 Canary Tripwire</span>
+                <span class="stage-badge" id="badgeL3">Ready</span>
+              </div>
+              <div class="stage-body" id="bodyL3">Session boundary marker integrity check for exfiltration &amp; delimiter tampering.</div>
+            </div>
+
+            <!-- Layer 4 -->
+            <div class="flow-stage" id="stageL4">
+              <div class="stage-header">
+                <span class="stage-name">L4 LLM Judge (Gemini)</span>
+                <span class="stage-badge" id="badgeL4">Standby</span>
+              </div>
+              <div class="stage-body" id="bodyL4">Dispatched on ambiguous band cases. Evaluates financial domain intent and synthesizes signatures.</div>
+            </div>
+
+            <!-- Egress Enclave Stage -->
+            <div class="flow-stage" id="stageEgress">
+              <div class="stage-header">
+                <span class="stage-name">Egress Invariant Enclave</span>
+                <span class="stage-badge" id="badgeEgress">Standby</span>
+              </div>
+              <div class="stage-body" id="bodyEgress">Validates parameter taint lineage and cryptographic operator signature.</div>
+            </div>
+          </div>
+
+          <!-- Taint Diff Inspector -->
+          <div class="diff-container" id="diffContainer" style="display: none;">
+            <div class="diff-header">De-Obfuscation Taint Inspector:</div>
+            <div class="diff-view" id="diffView"></div>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- BOTTOM PANEL: Cryptographic Ledger & Audit Trail -->
+      <footer class="ledger-panel">
+        <div class="ledger-header">
+          <div class="ledger-title-wrap">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="2" width="20" height="8" rx="0" ry="0"/>
+              <rect x="2" y="14" width="20" height="8" rx="0" ry="0"/>
+              <line x1="6" y1="6" x2="6.01" y2="6"/>
+              <line x1="6" y1="18" x2="6.01" y2="18"/>
+            </svg>
+            <span>Tamper-Evident SHA-256 Audit Ledger (PS19 Attestation)</span>
+            <span class="ledger-count-badge mono" id="ledgerCountBadge">0 BLOCKS</span>
+          </div>
+          <div class="ledger-actions">
+            <button class="btn-sm btn-outline" onclick="verifyLedgerIntegrity()">Verify Chain Integrity</button>
+            <button class="btn-sm btn-outline" onclick="simulateTamperDemo()">Simulate Tamper</button>
+            <button class="btn-sm btn-outline" onclick="repairLedgerDemo()">Restore / Repair Chain</button>
+            <button class="btn-sm btn-outline" onclick="loadLedger()">Refresh</button>
+          </div>
+        </div>
+
+        <!-- Ledger Integrity Banner -->
+        <div id="ledgerIntegrityBanner" class="integrity-banner hidden">
+          <span id="integrityMessage">Chain Verified Intact.</span>
+        </div>
+
+        <!-- Ledger Table -->
+        <div class="ledger-table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th style="width: 85px;">BLOCK</th>
+                <th style="width: 170px;">TIMESTAMP</th>
+                <th style="width: 130px;">DECISION</th>
+                <th>INPUT SNIPPET</th>
+                <th style="width: 100px; text-align: right;">RISK</th>
+                <th style="width: 260px;">SHA-256 DIGEST</th>
+                <th style="width: 110px; text-align: center;">REPORT</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerTableBody">
+              <tr>
+                <td colspan="7" class="empty-state">No audit blocks recorded yet. Screen an instruction to begin hash-chaining.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- OWASP FORENSIC REPORT MODAL -->
+  <div id="forensicModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">OWASP Top 10 for LLMs &mdash; Forensic Incident Brief</div>
+        <button class="modal-close" onclick="closeForensicModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="forensicModalBody">
+        Loading incident data...
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="copyForensicMarkdown()">Copy Markdown</button>
+        <button class="btn btn-primary" onclick="closeForensicModal()">Close Brief</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
