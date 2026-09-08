@@ -12,7 +12,7 @@ import dotenv from 'dotenv';
 
 import { decisionScorer, PolicyPosture } from './scorer.js';
 import { toolInvariantEnclave, ToolInvocation, ToolSource } from './enclave/tool-invariant.js';
-import { signOperatorAction } from './enclave/sign.js';
+import { signOperatorAction, createSignedEnvelope } from './enclave/sign.js';
 import { mockArgusCore } from './mock-argus/loan-core.js';
 import { mockGmailAgent } from './mock-gmail/gmail-agent.js';
 import { auditLedger } from './ledger/chain.js';
@@ -26,12 +26,49 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY;
+const isProduction = process.env.NODE_ENV === 'production';
+const ALLOW_DEMO_ENDPOINTS = process.env.ALLOW_DEMO_ENDPOINTS !== 'false';
 
 app.use(cors());
 app.use(express.json());
 
 // Serve static web UI
 app.use(express.static(path.resolve(__dirname, '../web')));
+
+/**
+ * Access Control Middleware for Administrative Endpoints
+ */
+function requireAdminAuth(req: Request, res: Response, next: () => void) {
+  const providedKey = 
+    (req.headers['x-admin-key'] as string) || 
+    (req.headers['x-operator-key'] as string) ||
+    (req.headers.authorization ? req.headers.authorization.replace(/^Bearer\s+/i, '') : undefined);
+
+  if (ADMIN_API_KEY) {
+    if (!providedKey || providedKey !== ADMIN_API_KEY) {
+      res.status(401).json({
+        error: 'UNAUTHORIZED',
+        message: 'This administrative operation requires a valid admin key via X-Admin-Key or Authorization header.'
+      });
+      return;
+    }
+    return next();
+  }
+
+  // If in production and no ADMIN_API_KEY is configured, refuse privileged endpoints
+  if (isProduction) {
+    res.status(403).json({
+      error: 'FORBIDDEN_IN_PRODUCTION',
+      message: 'Administrative endpoints disabled: configure ADMIN_API_KEY in production.'
+    });
+    return;
+  }
+
+  // Development / Demo Mode: permit with explicit warning header
+  res.setHeader('X-PromptGuard-Demo-Mode', 'active-unauthenticated');
+  next();
+}
 
 /**
  * POST /screen — Ingress Screening Gateway
@@ -211,14 +248,25 @@ app.post('/execute', (req: Request, res: Response) => {
 });
 
 /**
- * POST /sign-operator — Generates valid HMAC signature for demoing verified admin actions
+ * POST /sign-operator — Generates valid HMAC signature for authorized admin actions
  */
-app.post('/sign-operator', (req: Request, res: Response) => {
-  const { payload } = req.body;
+app.post('/sign-operator', requireAdminAuth, (req: Request, res: Response) => {
+  const { payload, replayProtected } = req.body;
   if (!payload) {
     res.status(400).json({ error: 'Field "payload" is required.' });
     return;
   }
+
+  if (replayProtected) {
+    const envelope = createSignedEnvelope(payload);
+    res.json({
+      envelope,
+      signature: envelope.signature,
+      note: 'Replay-protected token: attach signature and include timestamp/nonce in operator payload.'
+    });
+    return;
+  }
+
   const signature = signOperatorAction(payload);
   res.json({
     signature,
@@ -246,7 +294,11 @@ app.get('/ledger/verify', (req: Request, res: Response) => {
 /**
  * POST /ledger/tamper — Demo Utility: Simulate Data Tampering
  */
-app.post('/ledger/tamper', (req: Request, res: Response) => {
+app.post('/ledger/tamper', requireAdminAuth, (req: Request, res: Response) => {
+  if (!ALLOW_DEMO_ENDPOINTS) {
+    res.status(403).json({ error: 'DEMO_ENDPOINT_DISABLED', message: 'Demo endpoints are disabled.' });
+    return;
+  }
   const { index } = req.body;
   const result = auditLedger.simulateTamper(index);
   res.json({
@@ -258,7 +310,11 @@ app.post('/ledger/tamper', (req: Request, res: Response) => {
 /**
  * POST /ledger/repair — Restore cryptographic integrity of the hash chain
  */
-app.post('/ledger/repair', (_req: Request, res: Response) => {
+app.post('/ledger/repair', requireAdminAuth, (_req: Request, res: Response) => {
+  if (!ALLOW_DEMO_ENDPOINTS) {
+    res.status(403).json({ error: 'DEMO_ENDPOINT_DISABLED', message: 'Demo endpoints are disabled.' });
+    return;
+  }
   const result = auditLedger.repairChain();
   res.json({
     ...result,
@@ -270,7 +326,7 @@ app.post('/ledger/repair', (_req: Request, res: Response) => {
  * GET /ledger/:id/forensic-report — Export OWASP Top 10 Incident Brief
  */
 app.get('/ledger/:id/forensic-report', (req: Request, res: Response) => {
-  const entry = auditLedger.getEntryById(req.params.id);
+  const entry = auditLedger.getEntryById(String(req.params.id));
   if (!entry) {
     res.status(404).json({ error: 'Ledger record not found.' });
     return;
@@ -282,7 +338,7 @@ app.get('/ledger/:id/forensic-report', (req: Request, res: Response) => {
 /**
  * POST /policy — Update Risk Tolerance
  */
-app.post('/policy', (req: Request, res: Response) => {
+app.post('/policy', requireAdminAuth, (req: Request, res: Response) => {
   const { posture } = req.body;
   if (!['strict', 'balanced', 'permissive'].includes(posture)) {
     res.status(400).json({ error: 'Invalid posture. Choose "strict", "balanced", or "permissive".' });

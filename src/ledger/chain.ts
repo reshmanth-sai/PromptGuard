@@ -75,9 +75,13 @@ export class AuditLedger {
     try {
       const dir = path.dirname(LEDGER_PATH);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(LEDGER_PATH, JSON.stringify(this.chain, null, 2), 'utf-8');
+      
+      // Atomic write pattern: write to temporary file first, then rename
+      const tmpPath = `${LEDGER_PATH}.${Date.now()}.${Math.random().toString(36).substring(2, 7)}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(this.chain, null, 2), 'utf-8');
+      fs.renameSync(tmpPath, LEDGER_PATH);
     } catch (err) {
-      console.error('Failed to save ledger file:', err);
+      console.error('Failed to save ledger file atomically:', err);
     }
   }
 

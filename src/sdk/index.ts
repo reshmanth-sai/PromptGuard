@@ -97,7 +97,7 @@ export class PromptGuardClient {
         compositeScore: check.allowed ? 0 : 1.0
       },
       decision: check.allowed ? 'ALLOW' : 'BLOCK',
-      reasoning: check.reason,
+      reasoning: check.reason || (check.allowed ? 'Egress invariants verified.' : 'Egress invariant violation.'),
       egressCheck: {
         tool: options.tool,
         allowed: check.allowed,

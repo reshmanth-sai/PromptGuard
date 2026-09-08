@@ -31,3 +31,11 @@ Thumbs.db
 *.swp
 *.swo
 .ijfw/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.pytest_cache/

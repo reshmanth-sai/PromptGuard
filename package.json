@@ -14,7 +14,8 @@
     "agent-demo": "tsx examples/autonomous-agent-interceptor.ts",
     "test-mcp": "tsx examples/interactive-mcp-client.ts",
     "cli": "tsx examples/interactive-mcp-client.ts",
-    "real-app": "tsx examples/real-world-app/server.ts"
+    "real-app": "tsx examples/real-world-app/server.ts",
+    "test:py": "PYTHONPATH=python/src python3 -m unittest discover -s python/tests -p 'test_*.py'"
   },
   "keywords": [
     "prompt-injection",
