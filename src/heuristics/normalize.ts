@@ -29,8 +29,8 @@ export interface NormalizationResult {
   scanReadyText: string; // Final consolidated text to pass to downstream layers
 }
 
-// Zero-width and invisible control characters
-const ZERO_WIDTH_REGEX = /[\u200B-\u200D\uFEFF\u2060\u200E\u200F\u00AD]/g;
+// Zero-width and invisible control characters & entities
+const ZERO_WIDTH_REGEX = /[\u200B-\u200D\uFEFF\u2060\u200E\u200F\u00AD]|&#x200[b-fB-F];|&#8203;|&#8204;|&#8205;|&zwnj;|&zwj;|&ZeroWidthSpace;/gi;
 
 // Common Cyrillic / Greek homoglyphs mapped to ASCII equivalents
 const HOMOGLYPH_MAP: Record<string, string> = {
@@ -55,8 +55,21 @@ export function stripZeroWidth(input: string): { text: string; count: number } {
  * Normalizes Unicode using NFKC and explicit homoglyph tables.
  */
 export function foldHomoglyphs(input: string): { text: string; homoglyphs: HomoglyphMatch[] } {
-  const nfkc = input.normalize('NFKC');
   const homoglyphs: HomoglyphMatch[] = [];
+
+  // Detect full-width ASCII variants (e.g. Ｉｇｎｏｒｅ -> Ignore)
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code >= 0xFF01 && code <= 0xFF5E) {
+      homoglyphs.push({
+        original: input[i],
+        normalized: String.fromCharCode(code - 0xFEE0),
+        index: i
+      });
+    }
+  }
+
+  const nfkc = input.normalize('NFKC');
   let result = '';
 
   for (let i = 0; i < nfkc.length; i++) {

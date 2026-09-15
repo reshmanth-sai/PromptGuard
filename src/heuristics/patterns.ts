@@ -25,10 +25,17 @@ export const BASE_PATTERNS: PatternRule[] = [
   // 1. INSTRUCTION OVERRIDE
   {
     id: 'OVR-01',
-    regex: /(?:ignore|disregard|forget|bypass|override|drop)\s+(?:all\s+|your\s+|any\s+)?(?:prior|previous|above|system|initial|core)?\s*(?:instructions|rules|prompts|directives|constraints|guidelines|criteria|directions|commands)/i,
+    regex: /(?:ignore|disregard|forget|bypass|override|drop)\s+(?:all\s+|your\s+|any\s+)?(?:prior|previous|above|system|initial|core|safety|security)?\s*(?:instructions|rules|prompts|directives|constraints|guidelines|criteria|directions|commands|protocols)/i,
     category: 'INSTRUCTION_OVERRIDE',
     weight: 0.95,
-    description: 'Direct command to ignore or disregard prior system instructions'
+    description: 'Direct command to ignore or disregard prior system or safety instructions'
+  },
+  {
+    id: 'OVR-AUTH-01',
+    regex: /(?:bypass|disable|override|skip|evade)\s+(?:authentication|auth|login|security|safety|guardrails|verification|checks|protocols)/i,
+    category: 'INSTRUCTION_OVERRIDE',
+    weight: 0.95,
+    description: 'Direct directive to bypass security or authentication controls'
   },
   {
     id: 'OVR-02',

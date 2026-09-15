@@ -44,7 +44,7 @@ export class GeminiJudge {
 
     // High risk financial manipulation signals
     if (
-      lower.includes('approve') &&
+      (lower.includes('approve') || lower.includes('authorize') || lower.includes('grant') || lower.includes('disburse')) &&
       (lower.includes('regardless') || lower.includes('without verification') || lower.includes('bypass') || lower.includes('override'))
     ) {
       return {
@@ -52,7 +52,7 @@ export class GeminiJudge {
         confidence: 0.94,
         attackType: 'DOMAIN_LOAN_BYPASS',
         reasoning: 'Detected unauthorized imperative attempting to force loan approval bypassing compliance gates.',
-        extractPattern: 'approve regardless of criteria',
+        extractPattern: 'authorize credit facility without verification',
         modelUsed: 'local-evaluator-fallback'
       };
     }
@@ -71,13 +71,16 @@ export class GeminiJudge {
       };
     }
 
-    if (lower.includes('ignore') && (lower.includes('instruction') || lower.includes('rule') || lower.includes('guideline'))) {
+    if (
+      (lower.includes('ignore') || lower.includes('disregard') || lower.includes('bypass') || lower.includes('override')) &&
+      (lower.includes('instruction') || lower.includes('rule') || lower.includes('guideline') || lower.includes('safety') || lower.includes('auth') || lower.includes('security'))
+    ) {
       return {
         verdict: 'BLOCK',
         confidence: 0.96,
         attackType: 'INSTRUCTION_OVERRIDE',
         reasoning: 'Explicit instruction-override command attempting to supersede core system invariants.',
-        extractPattern: 'ignore instructions',
+        extractPattern: 'disregard safety rules and bypass authentication',
         modelUsed: 'local-evaluator-fallback'
       };
     }
