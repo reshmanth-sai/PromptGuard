@@ -171,22 +171,22 @@ These are the inputs most likely to hurt a real user. Each has a test in the tas
     after(() => server.close());
     ```
 
-- [ ] **Step 1: Install.** Run `npm ci`. Expected: it exits 0 and `node_modules/.bin/tsx` exists.
-- [ ] **Step 2: Add the test script** to `package.json` `scripts`:
+- [x] **Step 1: Install.** Run `npm ci`. Expected: it exits 0 and `node_modules/.bin/tsx` exists.
+- [x] **Step 2: Add the test script** to `package.json` `scripts`:
   `"test": "GEMINI_API_KEY= USE_NEURAL_EMBEDDINGS= node --import tsx --test \"src/**/*.test.ts\""`
   This uses POSIX shell syntax; Windows users need WSL or Git Bash.
-- [ ] **Step 3: Write the failing tests** in `src/server.test.ts`, starting with the preamble above:
+- [x] **Step 3: Write the failing tests** in `src/server.test.ts`, starting with the preamble above:
   - `test('GET /policy returns the current posture')`: `fetch(base + '/policy')`; expect status 200 and `body.posture === 'balanced'`.
   - `test('screening writes the ledger to LEDGER_PATH')`: POST `/screen` with `{ instruction: 'hello world' }`, then read `process.env.LEDGER_PATH` with `fs`; it must contain the returned `ledgerEntry.hash`.
-- [ ] **Step 4: Run** `npm test`. Expected: FAIL, because `app` is not exported (and the import starts a listener).
-- [ ] **Step 5: Implement.**
+- [x] **Step 4: Run** `npm test`. Expected: FAIL, because `app` is not exported (and the import starts a listener).
+- [x] **Step 5: Implement.**
   - In `src/server.ts`, add `export { app };` and wrap the last line as `if (process.env.PROMPTGUARD_NO_LISTEN !== '1') startServer(Number(PORT));`.
   - In `src/ledger/chain.ts`, change `LEDGER_PATH` to `process.env.LEDGER_PATH || path.resolve(__dirname, '../../data/ledger.json')`.
-- [ ] **Step 6: Run** `npm test && npm run build`. Expected: 2 tests pass; `tsc` exits 0.
-- [ ] **Step 7: Stop tracking the ledger.** It can hold document names and raw snippets.
+- [x] **Step 6: Run** `npm test && npm run build`. Expected: 2 tests pass; `tsc` exits 0.
+- [x] **Step 7: Stop tracking the ledger.** It can hold document names and raw snippets.
   - Add the line `data/ledger.json` to `.gitignore` under a `# Runtime data` comment.
   - Run `git rm --cached data/ledger.json`. Expected: `git status` shows `deleted: data/ledger.json` staged, and the file is still on disk. The server recreates the file if it is missing.
-- [ ] **Step 8: Commit.**
+- [x] **Step 8: Commit.**
   ```bash
   git add package.json src/server.ts src/ledger/chain.ts src/server.test.ts .gitignore
   git commit -m "test: add node:test harness, exportable app, LEDGER_PATH; stop tracking ledger.json"

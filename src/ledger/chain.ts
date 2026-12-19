@@ -47,7 +47,7 @@ export interface VerificationReport {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const LEDGER_PATH = path.resolve(__dirname, '../../data/ledger.json');
+const LEDGER_PATH = process.env.LEDGER_PATH || path.resolve(__dirname, '../../data/ledger.json');
 const GENESIS_HASH = '0000000000000000000000000000000000000000000000000000000000000000';
 
 export class AuditLedger {

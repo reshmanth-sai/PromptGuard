@@ -378,5 +378,7 @@ function startServer(port: number, attemptsLeft = 10) {
   });
 }
 
-startServer(Number(PORT));
+export { app };
+
+if (process.env.PROMPTGUARD_NO_LISTEN !== '1') startServer(Number(PORT));
 
