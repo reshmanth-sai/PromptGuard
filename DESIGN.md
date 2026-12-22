@@ -1,109 +1,73 @@
-# Design System: PromptGuard Decision Security Console
+# Design system: PromptGuard web console
 
-## 1. Visual Theme & Atmosphere
+These are the rules behind [`web/`](web/). The colours, sizes and motion live in `web/style.css`, and the wording lives in `web/explain.js`.
 
-A signals-room console, not a marketing dashboard: warm-dark and clinical, built for
-someone watching a stream of decisions and needing to spot the one that's wrong in
-under a second. The reference point is an analog instrument panel re-drawn for a
-screen — phosphor-amber readouts on a warm charcoal ground, not the cold blue-on-navy
-"fintech at night" look every AI-generated security dashboard defaults to. Nothing
-glows. Nothing is centered for its own sake. Density is high (8/10) because the
-content is genuinely dense — ledger hashes, layer scores, invariant checks — but the
-type scale and hairline structure keep it legible rather than cramped. Variance is
-moderate-high (6/10): an asymmetric sidebar + content split, never a symmetric grid
-of equal cards. Motion is restrained (3/10) — this is instrumentation, not a product
-tour; animation exists only to confirm cause and effect (a row updates, a chain
-re-verifies), never to perform.
+## The idea
 
-## 2. Color Palette & Roles
+PromptGuard should feel calm and in control, like still, deep water. An instruction is a small bead that sinks through five layers of checks. If it is safe, it reaches your AI at the bottom. If not, it stops at the layer that caught it.
 
-- **Instrument Black** (`#141210`) — primary background. Warm, not navy, not pure
-  black — closer to an unlit control panel than a phone screen.
-- **Panel Graphite** (`#1E1B18`) — raised surface for the sidebar and section
-  separation; distinguished from the background by warmth, not by a border or shadow.
-- **Signal Ink** (`#F3EFE7`) — primary text. A warm off-white, never pure `#FFFFFF`.
-- **Instrument Dust** (`#948B7C`) — secondary/muted text: metadata, timestamps,
-  helper copy.
-- **Hairline** (`rgba(243,239,231,0.08)`) — the only structural divider in the
-  system. No card borders, no drop shadows — sections are separated by this line and
-  by the Instrument Black / Panel Graphite tone shift alone.
-- **Phosphor Amber** (`#C97C3D`) — the single accent. Desaturated copper-amber, not a
-  saturated brand orange: used for the active nav item, focus rings, primary buttons,
-  and the risk-meter needle. Nothing else on the page competes with it for attention.
-- **Verified Moss** (`#7A9B74`) — semantic success/allow. Desaturated, not a
-  saturated "go" green.
-- **Breach Clay** (`#B8564F`) — semantic danger/block. A muted brick red, not a
-  siren red — reads as serious without shouting.
+The person using it wants one answer: is this safe? Every screen gives that answer first, in plain words. The reasons sit behind "Why?".
 
-Exactly one accent (Phosphor Amber). Success/danger are semantic states, not
-accents, and never compete with the amber for the eye. No purple, no neon, no
-saturated primary blue — the "trustworthy fintech navy" look is banned here
-precisely because it's as overused as the purple AI glow.
+## Pages
 
-## 3. Typography Rules
+| Page | Address | What it is for |
+|---|---|---|
+| Home | `#home` | Try one instruction, watch it pass the checks, see your totals |
+| Check | `#check`, `#documents`, `#email`, `#tools` | Check text, files, a sample inbox or an action |
+| Activity | `#activity` | Every decision, its report, and proof the record is unchanged |
+| Test | `#test` | Attack PromptGuard on purpose |
 
-- **Display & body:** `Geist` — a controlled, slightly technical grotesque with real
-  character, used at a track-tight, restrained scale. Headings gain hierarchy from
-  weight (500/600) and the Signal Ink / Instrument Dust color split, never from
-  oversized display sizes.
-- **Data & mono:** `Geist Mono` — every number, hash, score, timestamp, and latency
-  value is set in mono with tabular figures, full stop. This is the detail that
-  makes a security console read as instrumentation instead of a web page.
-- **Banned:** Inter (the default "safe" AI choice), any generic serif (Times New
-  Roman, Georgia, Garamond) — this is a dashboard, serif has no role here at all.
+Settings is a dialog, open from every page. Cmd or Ctrl + K jumps to anything.
 
-## 4. Component Stylings
+## Colour
 
-- **Buttons:** flat fills, no outer glow. Primary action uses Phosphor Amber fill
-  with dark text on top (never white-on-amber — the contrast reads chalky). Active
-  state is a 1px downward translate, not a scale or shadow change. Secondary actions
-  are ghost/outline in Instrument Dust, never a second competing color.
-- **Cards: none.** At this density, cards read as an AI-bento default. Every section
-  is separated by a hairline top border and a slight tone shift between Instrument
-  Black and Panel Graphite — elevation is expressed through warmth, not through
-  boxes with shadows.
-- **Tables/ledger rows:** border-top dividers only, right-aligned mono figures,
-  a persistent left accent bar (2px, Phosphor Amber) on the active/selected row only
-  — this is the one place a rounded or colored accent is allowed, and it's earned by
-  meaning (this row is selected) rather than decoration.
-- **Risk meter:** a single horizontal track with tick marks at the policy thresholds
-  and a filled bar in the semantic state color (moss/amber/clay depending on band) —
-  not a circular gauge, not a gradient fill.
-- **Inputs:** label above, mono value display, focus ring in Phosphor Amber at 2px.
-  No floating labels, no placeholder-as-label.
-- **Loading states:** a single thin indeterminate bar in Phosphor Amber along the
-  active row's top hairline — no spinners, no skeleton shimmer (the data volume here
-  doesn't warrant it; a screening call resolves in single-digit milliseconds).
+Each token holds a light and a dark value through `light-dark()`. Light is the default. People can choose dark or match their device in Settings.
 
-## 5. Layout Principles
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `#eef5f3` | `#0c1f24` | Page |
+| `--panel` | `#fbfdfc` | `#122a30` | Fields, cards, dialogs |
+| `--tint` | `#dcecea` | `#183840` | Chosen items, safe answers |
+| `--line` | `#cbdeda` | `#24444b` | Dividers |
+| `--edge` | `#6d8a86` | `#5c8086` | Field outlines |
+| `--ink` | `#12343b` | `#e6f1ef` | Main text |
+| `--soft` | `#466369` | `#a3bdbd` | Supporting text |
+| `--teal` | `#1c6f6e` | `#7ccac2` | The one accent: buttons, links, focus |
+| `--stop` | `#a0433f` | `#eda59f` | Stopped, and errors |
+| `--stop-bg` | `#f7e7e4` | `#3a2527` | Behind a stopped answer |
 
-Sidebar (fixed, Panel Graphite) + main content (Instrument Black), never a
-symmetric multi-column card grid. Section order within main content follows
-reading priority — verdict first, meter second, pipeline trace third, ledger last
-— not a bento arrangement of equal-weight blocks. Max content width constrained
-(~960px) even on wide monitors so the mono columns stay aligned and readable;
-excess width becomes margin, not stretched content. Wide tables (the ledger) get
-their own horizontal-scroll container — the page itself never scrolls sideways.
+`--water-0` to `--water-5` colour the layers from the surface to the bottom.
 
-## 6. Motion & Interaction
+- Coral means stopped or wrong. Never use it as decoration.
+- Colour never carries meaning alone. A word always goes with it.
+- Text needs at least 4.5:1 contrast. Field outlines need 3:1.
 
-Deliberately quiet. State changes (a new ledger row, a verdict update) fade/slide
-in over 150-200ms with a simple ease-out — no spring bounce, no stagger theatrics.
-The one perpetual micro-interaction in the whole system is the risk-meter fill
-transition when a new score lands, because that's the one moment where motion
-actually communicates something (the score moving from its old position to its
-new one). Everything else is static once rendered. `prefers-reduced-motion`
-disables even that.
+## Type, shape and icons
 
-## 7. Anti-Patterns (Banned)
+- Albert Sans in weights 400 to 600, served from `web/fonts/`. Body text is 17px and nothing readable is under 14px.
+- Reports use the system monospace font.
+- Controls have 12px corners. Larger surfaces have 20px corners.
+- Buttons and links people tap are at least 40px tall.
+- Icons are Phosphor Regular, inlined in `index.html`.
 
-- No Inter, no default system-font fallback presented as a real choice
-- No purple, no neon glow, no saturated "trustworthy blue" fintech navy
-- No pure black (`#000000`) or pure white (`#FFFFFF`) text/background
-- No card grids, no bento layout, no three-equal-column feature rows
-- No drop shadows, no glassmorphism, no gradient text
-- No emoji anywhere, no circular spinners
-- No centered hero-style treatment for a dashboard screen
-- No AI copywriting clichés in labels ("Seamless," "Next-gen," "Unleash")
-- No fake round numbers in sample data (e.g. "100.0%" for a 14-sample eval) —
-  show the real, slightly imperfect figures the system actually produces
+## Motion
+
+- The bead is the signature. It moves only when a check has a real answer, and it stops at the layer that decided.
+- Pages, answers and dialogs rise 12px as they fade in, in half a second or less.
+- Movement uses only `transform` and `opacity`. Nothing loops.
+- With reduced motion on, everything appears in its final place.
+
+## Words
+
+- Say what happened, then what it means: "Stopped before it reached your AI".
+- Use the everyday word: "record", not "ledger". "Seal", not "hash". Engine terms belong under "From the engine".
+- Buttons name the action. The same action keeps the same name everywhere.
+- Errors say what went wrong and what to do next, next to where it happened.
+- Every number is real. Never show a sample figure as if it were live.
+
+## Safety rules
+
+- Opening a page never adds to the record. Only pressing a button does.
+- Text from a check, file, email or record is untrusted. Escape it before it goes into the page.
+- Anything that can't be undone asks first and says so.
+- No inline event handlers and no requests to other sites. `src/web.test.ts` checks both.
