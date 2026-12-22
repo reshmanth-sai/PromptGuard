@@ -137,7 +137,7 @@ The benchmark evaluates 14 curated synthetic samples (6 benign domain queries an
 > **Evaluation Scope Note:** These figures are measured exclusively against the 14 synthetic evaluation samples in `data/eval-set.json` using in-memory heuristics and N-gram vector hashing. They demonstrate local unit regression stability rather than empirical accuracy against novel or in-the-wild zero-day distributions.
 
 ### 2. Test Suite & Code Verification
-- **Python Unit Test Suite (`python/tests/`):** **19 / 19 tests passing** (`npm run test:py`), covering cross-platform HMAC signature parity, canonical JSON serialization, replay prevention with nonces, timestamp expiration, fail-closed proxy behavior, and tool invariant evaluation.
+- **Python Unit Test Suite (`python/tests/`):** **24 / 24 tests passing** (`npm run test:py`), covering cross-platform HMAC signature parity, canonical JSON serialization, replay prevention with nonces, timestamp expiration, fail-closed proxy behavior, and tool invariant evaluation.
 - **TypeScript Static Typechecking:** **0 errors** (`npm run build` using strict `tsc`).
 - **Autonomous Agent Interceptor (`examples/autonomous-agent-interceptor.ts`):** **4 / 4 MCP scenarios passing** (`npm run agent-demo`).
 
