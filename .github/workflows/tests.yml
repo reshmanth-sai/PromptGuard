@@ -25,9 +25,14 @@ jobs:
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest version in python/pyproject.toml, and a recent one.
+        python-version: ['3.8', '3.13']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: ${{ matrix.python-version }}
       - run: npm run test:py

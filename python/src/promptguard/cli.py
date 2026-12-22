@@ -6,7 +6,7 @@ Enables interactive screening, HMAC signature generation, and ledger verificatio
 import sys
 import json
 import argparse
-from typing import Optional
+from typing import Any, Optional
 
 from .client import PromptGuardClient
 from .crypto import sign_operator_action, verify_operator_action
