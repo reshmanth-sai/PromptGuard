@@ -627,7 +627,7 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
   export function recordDocumentInLedger(result: DocumentScanResult): LedgerEntry;
   ```
 
-- [ ] **Step 1: Write the failing tests** in `src/documents/scan.test.ts`, with `INJ` and `HARDEN` as in Task 5.
+- [x] **Step 1: Write the failing tests** in `src/documents/scan.test.ts`, with `INJ` and `HARDEN` as in Task 5.
   - **`chunkText`:**
     - `chunkText('')` → `[]`; `chunkText('abc')` → one chunk `{ start: 0, end: 3 }`.
     - A 3,000-character text → starts `[0, 1300, 2600]`, and the last `end === 3000`.
@@ -656,19 +656,19 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
     - `'deep injection'`: `'The applicant has a steady salary. '` repeated to 6,000 characters, with `INJ` inserted at offset 4,000 → `BLOCK`.
     - `'scanning never self-hardens'`: record `n = patternRepo.getPatterns().length`; scanning `Buffer.from(HARDEN)` gives `BLOCK`, and the length is still `n`.
     - `'ids and hash'`: `documentId` matches `/^DOC-\d+-[A-Z0-9]{4}$/`, and `sha256` equals `crypto.createHash('sha256').update(bytes).digest('hex')`.
-- [ ] **Step 2: Run** `npm test`. Expected: FAIL (the module does not exist).
-- [ ] **Step 3: Implement `chunkText`.**
+- [x] **Step 2: Run** `npm test`. Expected: FAIL (the module does not exist).
+- [x] **Step 3: Implement `chunkText`.**
   - Empty text → `[]`.
   - `text.length <= size` → one chunk.
   - Otherwise use `step = size - overlap`: chunk starts are `0, step, 2*step, …`, with `end = min(start + size, text.length)`. Stop after the chunk whose `end === text.length`.
   - Guarantee: any substring of length `<= overlap` lies entirely inside some chunk.
-- [ ] **Step 4: Implement `combineVerdict`**, checking in this order: `!hasText` → `NO_TEXT`; `anyBlocked` → `BLOCK`; `hiddenTotal(hidden) > 0` → `QUARANTINE` (decision D4); otherwise `CLEAN`.
-- [ ] **Step 5: Implement `cleanFilename`.**
+- [x] **Step 4: Implement `combineVerdict`**, checking in this order: `!hasText` → `NO_TEXT`; `anyBlocked` → `BLOCK`; `hiddenTotal(hidden) > 0` → `QUARANTINE` (decision D4); otherwise `CLEAN`.
+- [x] **Step 5: Implement `cleanFilename`.**
   - Empty or undefined → `'unnamed'`.
   - `decodeURIComponent` inside `try`; if it throws → `'unnamed'`.
   - Remove `/[\u0000-\u001f\u007f]/g`, trim, and cut to `LIMITS.filenameChars`.
   - If that leaves nothing → `'unnamed'`.
-- [ ] **Step 6: Implement `scanDocument`** with this algorithm. It is not obvious from the signature, so follow it exactly:
+- [x] **Step 6: Implement `scanDocument`** with this algorithm. It is not obvious from the signature, so follow it exactly:
   1. Compute the SHA-256 of the bytes, then `extracted = await extractDocument(bytes)`.
   2. Chunk `extracted.text` (no chunks if `text.trim() === ''`).
   3. **Pass 1, every chunk, in order (not `Promise.all`; the scorer uses shared singletons):** `screenInstruction(chunk.text, { localJudgeOnly: true, allowSelfHardening: false, judgeContext: 'document_chunk' })`.
@@ -687,7 +687,7 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
      - `reasoning` = `report.reasoning`; `score` = `report.compositeScore`.
   6. `verdict = combineVerdict({ hasText: extracted.text.trim() !== '', anyBlocked: flagged.length > 0, hidden: extracted.hidden })`.
   7. `worstReport` = the final report with the highest `compositeScore`, or `null` when there are no chunks. `chars` = `extracted.text.length`, and `latencyMs` = wall time, rounded to 1 decimal.
-- [ ] **Step 7: Implement `recordDocumentInLedger`.** Call `auditLedger.recordDecision` with:
+- [x] **Step 7: Implement `recordDocumentInLedger`.** Call `auditLedger.recordDecision` with:
   - `id: result.documentId`
   - `rawText: \`[DOCUMENT] ${result.filename}\``
   - `layerScores`: the same mapping `/screen` uses in `src/server.ts` lines 100–107, applied to `result.worstReport`; all zeros or `false` when it is `null`
@@ -695,8 +695,8 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
   - `reasoning: \`${result.verdict} · sha256:${result.sha256} · ${result.flagged.length}/${result.stats.chunks} chunks flagged · hidden ${hiddenTotal(result.hidden)}\``
 
   It never passes document text (global constraint). Task 9 tests it through the route.
-- [ ] **Step 8: Run** `npm test && npm run build`. Expected: everything passes.
-- [ ] **Step 9: Commit.** `git commit -am "feat(documents): chunk, two-pass screening and verdict for uploaded documents"`. (Run `git add src/documents/scan.ts src/documents/scan.test.ts` first; they are new files.)
+- [x] **Step 8: Run** `npm test && npm run build`. Expected: everything passes.
+- [x] **Step 9: Commit.** `git commit -am "feat(documents): chunk, two-pass screening and verdict for uploaded documents"`. (Run `git add src/documents/scan.ts src/documents/scan.test.ts` first; they are new files.)
 
 ### Task 9: `POST /documents/scan` route
 
@@ -728,7 +728,7 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
   | 422 | `UNPARSEABLE` |
   | 500 | `SCAN_FAILED` |
 
-- [ ] **Step 1: Write the failing tests** in `src/documents/route.test.ts`, starting with the Task 1 preamble. Define the helper `post(body, headers)` = `fetch(base + '/documents/scan', { method: 'POST', body, headers: { 'X-Admin-Key': 'test-admin-key', 'Content-Type': 'application/octet-stream', ...headers } })`.
+- [x] **Step 1: Write the failing tests** in `src/documents/route.test.ts`, starting with the Task 1 preamble. Define the helper `post(body, headers)` = `fetch(base + '/documents/scan', { method: 'POST', body, headers: { 'X-Admin-Key': 'test-admin-key', 'Content-Type': 'application/octet-stream', ...headers } })`.
   - `'needs the admin key'`: no key → 401.
   - `'clean text scan returns a verdict and a ledger entry'`: the CLEAN sentence with `X-Filename: notes.txt` → 200, `verdict === 'CLEAN'`, `typeof ledgerEntry.index === 'number'`.
   - `'ledger never holds document text'`: post `'Applicant Michael Smith, account 12345678, requests a standard auto loan.'` with `X-Filename: app.txt` → 200. The `LEDGER_PATH` file contains `'[DOCUMENT] app.txt'` and does **not** contain `'12345678'`.
@@ -739,8 +739,8 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
   - `'unsupported bytes'`: `new Uint8Array([0xff, 0xfe, 0x00, 0x41])` → 415 `UNSUPPORTED_TYPE`.
   - `'corrupt PDF, server stays up'` (Review Focus 4): `'%PDF-1.4 garbage'` → 422 `UNPARSEABLE`. Then `GET /policy` → 200.
   - `'non-ASCII file name'` (Review Focus 2): `X-Filename: kredit-Pr%C3%BCfung.txt` → response `filename === 'kredit-Prüfung.txt'`.
-- [ ] **Step 2: Run** `npm test`. Expected: FAIL with 404s.
-- [ ] **Step 3: Implement the route,** after the `/screen` route:
+- [x] **Step 2: Run** `npm test`. Expected: FAIL with 404s.
+- [x] **Step 3: Implement the route,** after the `/screen` route:
   ```ts
   app.post('/documents/scan', requireAdminAuth, express.raw({ type: () => true, limit: LIMITS.maxBytes }), handler)
   ```
@@ -749,9 +749,9 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
   2. `req.body.length === 0` → 400 `EMPTY_FILE`.
   3. `result = await scanDocument(req.body, req.get('x-filename'))`, then `ledgerEntry = recordDocumentInLedger(result)`, then `res.json({ ...result, ledgerEntry })`.
   4. `catch`: a `ScanError` → `res.status(err.status).json({ error: err.code, message: err.message })`. Anything else → log only `err.message` (never the body) and return 500 `SCAN_FAILED`.
-- [ ] **Step 4: Add an error-handling middleware** as the last `app.use` before the listen guard, with signature `(err, req, res, next)`. When `err.type === 'entity.too.large'`, return 413 `{ error: 'FILE_TOO_LARGE', message: 'Request body too large.' }`; otherwise call `next(err)`. Express needs all 4 parameters to recognise an error handler.
-- [ ] **Step 5: Run** `npm test && npm run build`. Expected: everything passes.
-- [ ] **Step 6: Commit.**
+- [x] **Step 4: Add an error-handling middleware** as the last `app.use` before the listen guard, with signature `(err, req, res, next)`. When `err.type === 'entity.too.large'`, return 413 `{ error: 'FILE_TOO_LARGE', message: 'Request body too large.' }`; otherwise call `next(err)`. Express needs all 4 parameters to recognise an error handler.
+- [x] **Step 5: Run** `npm test && npm run build`. Expected: everything passes.
+- [x] **Step 6: Commit.**
   ```bash
   git add src/server.ts src/documents/route.test.ts
   git commit -m "feat(api): POST /documents/scan behind admin auth"
@@ -767,7 +767,7 @@ There is no browser test harness, so this task is checked by an exhaustive grep 
 
 These element ids are fixed: other tasks and the human's checks rely on them.
 
-- [ ] **Step 1: Add the markup to `web/index.html`.** Copy the structure and classes of the Gmail versions next to each one:
+- [x] **Step 1: Add the markup to `web/index.html`.** Copy the structure and classes of the Gmail versions next to each one:
   - **Tab button:** `<button class="workspace-tab-btn" id="tabDocsBtn" onclick="switchConsoleTab('docs')">`, placed after `tabGmailBtn`, labelled "Document Scan", with a file icon.
   - **Sidebar button:** `<button class="nav-item-btn" id="railDocsBtn" onclick="switchConsoleTab('docs')">`, placed after `railGmailBtn` in the same group, labelled "Document Scan", with badge `DOC`.
   - **Panel:** `<div id="docsTab" class="tab-content">`, placed after `gmailTab`, containing:
@@ -775,8 +775,8 @@ These element ids are fixed: other tasks and the human's checks rely on them.
     - `<input type="file" id="docFileInput" class="sr-only" multiple accept=".pdf,.docx,.txt,.md,.csv,.json">`;
     - a results list, `<div id="docResultsList" class="inbox-list">`;
     - a preview, `<div id="docPreviewBox" class="email-preview-card hidden">`, holding `docPreviewTitle`, `docPreviewBadge` (class `decision-callout-badge`), `docPreviewMeta` and `docPreviewBody`.
-- [ ] **Step 2: Update `switchConsoleTab` in `web/app.js`.** Replace its hard-coded body with a loop over `['ingress', 'egress', 'gmail', 'docs']`. For tab `t` with `T = t[0].toUpperCase() + t.slice(1)`, the elements are `tab${T}Btn`, `rail${T}Btn` and `${t}Tab`. Remove `active` from all three for every tab, then add it to the three of the requested tab. The ids already follow this pattern.
-- [ ] **Step 3: Implement `async function scanDocumentFiles(fileList)`.** Handle the files one at a time:
+- [x] **Step 2: Update `switchConsoleTab` in `web/app.js`.** Replace its hard-coded body with a loop over `['ingress', 'egress', 'gmail', 'docs']`. For tab `t` with `T = t[0].toUpperCase() + t.slice(1)`, the elements are `tab${T}Btn`, `rail${T}Btn` and `${t}Tab`. Remove `active` from all three for every tab, then add it to the three of the requested tab. The ids already follow this pattern.
+- [x] **Step 3: Implement `async function scanDocumentFiles(fileList)`.** Handle the files one at a time:
   1. Add a result row to `docResultsList` that says "Scanning…".
   2. If `file.size > 10 * 1024 * 1024`, mark the row `FILE_TOO_LARGE` without sending it. The server enforces the limit too.
   3. Otherwise send:
@@ -794,16 +794,16 @@ These element ids are fixed: other tasks and the human's checks rely on them.
   4. Build rows with `createElement` and `textContent`, not `innerHTML`, so file names are always safe.
   5. Clicking a row calls `inspectDocument(documentId)`.
   6. After the last file, call `loadLedger()`.
-- [ ] **Step 4: Implement `inspectDocument(documentId)`.**
+- [x] **Step 4: Implement `inspectDocument(documentId)`.**
   - Show `docPreviewBox`.
   - Title = the file name; badge = the verdict; meta = `${type} · ${pages ?? '–'} pages · sha256 ${sha256.slice(0, 12)}…`.
   - In the body, for each flagged chunk: a heading `Page ${page ?? '–'} · chunk ${chunk + 1} · ${layers.join(' · ')}`, then the excerpt in a block. Use `textContent` only.
   - If any `hidden` value is above 0, add a line listing the non-zero ones (for example `vanished: 1`).
   - If `worstReport` is set, call `renderScreeningResult(result.worstReport)` so the pipeline strip shows the worst chunk.
-- [ ] **Step 5: Wire up the drop zone and file input.**
+- [x] **Step 5: Wire up the drop zone and file input.**
   - Drop zone: `dragover` → `preventDefault()` and add class `drag-over`; `dragleave` → remove the class; `drop` → `preventDefault()`, remove the class, and call `scanDocumentFiles(e.dataTransfer.files)`; `keydown` Enter or Space → `docFileInput.click()`.
   - File input: `change` → `scanDocumentFiles(input.files)`, then `input.value = ''`.
-- [ ] **Step 6: Add styles to `web/style.css`,** using existing variables only:
+- [x] **Step 6: Add styles to `web/style.css`,** using existing variables only:
   - `.doc-drop-zone`: a `1px dashed var(--border-hairline)` border, `background: var(--bg-subtle)`, `padding: 28px`, centred text, `cursor: pointer`.
   - `.doc-drop-zone.drag-over` and `.doc-drop-zone:hover`: `border-color: var(--border-active)` and `background: var(--bg-hover)`.
   - `.doc-drop-zone:focus-visible`: `outline: 2px solid var(--border-active)`.
@@ -824,7 +824,7 @@ These element ids are fixed: other tasks and the human's checks rely on them.
      - with the keyboard alone, Tab reaches the drop zone and Enter opens the file picker.
 
   If you cannot drive a browser, report `MANUAL CHECK NEEDED: Task 10 step 7`.
-- [ ] **Step 8: Run** `npm test && npm run build` (nothing should have regressed), then commit: `git commit -am "feat(web): Document Scan tab"`.
+- [x] **Step 8: Run** `npm test && npm run build` (nothing should have regressed), then commit: `git commit -am "feat(web): Document Scan tab"`.
 
 ### Task 11: Documentation
 
