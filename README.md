@@ -309,6 +309,9 @@ npm start
 ```
 Open **`http://localhost:3000`** in your browser to access the security console.
 
+#### Configuration
+- `CORS_ORIGINS`: Comma-separated list of allowed CORS origins (e.g., `https://ops.example`). When unset, all origins are allowed.
+
 ### 2. Run Defense Benchmark Suite
 ```bash
 npm run eval

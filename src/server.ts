@@ -33,7 +33,12 @@ const ADMIN_API_KEY = process.env.ADMIN_API_KEY;
 const isProduction = process.env.NODE_ENV === 'production';
 const ALLOW_DEMO_ENDPOINTS = process.env.ALLOW_DEMO_ENDPOINTS !== 'false';
 
-app.use(cors());
+const corsOrigins = process.env.CORS_ORIGINS
+  ?.split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use(cors(corsOrigins?.length ? { origin: corsOrigins } : undefined));
 app.use(express.json());
 
 // Serve static web UI
