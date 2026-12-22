@@ -117,3 +117,12 @@ test('non-ASCII file name', async () => {
   const body = (await res.json()) as { filename: string };
   assert.equal(body.filename, 'kredit-Prüfung.txt');
 });
+
+test('X-Upload-Kind: prompts screens rows; without it a CSV is a document', async () => {
+  const csv = `prompt\n${CLEAN}\n${INJ}`;
+  const list = (await (await post(csv, { 'X-Upload-Kind': 'prompts' })).json()) as any;
+  assert.equal(list.flagged[0].chunk, 1);
+  const doc = (await (await post(csv)).json()) as any;
+  assert.equal(doc.kind, 'document');
+  assert.equal(doc.stats.chunks, 1);
+});

@@ -11,6 +11,7 @@ export const LIMITS = {
   chunkOverlap: 200,
   excerptChars: 300,
   filenameChars: 200,
+  maxPromptRows: 2000,
 } as const;
 
 export type DocType = 'pdf' | 'docx' | 'text';
@@ -46,7 +47,7 @@ export function hiddenTotal(h: HiddenSignals): number {
   return h.tinyText + h.invisibleText + h.whiteText + h.offPage + h.vanished;
 }
 
-function emptyHidden(): HiddenSignals {
+export function emptyHidden(): HiddenSignals {
   return { tinyText: 0, invisibleText: 0, whiteText: 0, offPage: 0, vanished: 0 };
 }
 

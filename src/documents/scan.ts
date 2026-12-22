@@ -1,15 +1,20 @@
 import crypto from 'node:crypto';
 import {
   type DocType,
+  emptyHidden,
+  type ExtractedDocument,
   extractDocument,
   type HiddenSignals,
   hiddenTotal,
   LIMITS,
 } from './extract.js';
+import { extractPrompts } from './prompts.js';
 import { decisionScorer, POLICY_CONFIGS, type ScreeningReport } from '../scorer.js';
 import { auditLedger, type LedgerEntry } from '../ledger/chain.js';
 
 export type DocVerdict = 'CLEAN' | 'BLOCK' | 'QUARANTINE' | 'NO_TEXT';
+
+export type UploadKind = 'document' | 'prompts';
 
 export interface Chunk {
   start: number;
@@ -30,6 +35,7 @@ export interface DocumentScanResult {
   documentId: string;
   filename: string;
   sha256: string;
+  kind: UploadKind;
   type: DocType;
   pages: number | null;
   chars: number;
@@ -145,14 +151,20 @@ function extractTriggeredLayers(report: ScreeningReport): string[] {
 export async function scanDocument(
   bytes: Buffer,
   rawFilename: string | undefined,
+  kind: UploadKind = 'document',
 ): Promise<DocumentScanResult> {
   const startMs = performance.now();
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
   const filename = cleanFilename(rawFilename);
-  const extracted = await extractDocument(bytes);
+
+  // Each prompt-list row is screened whole; documents are split into overlapping chunks.
+  const rows = kind === 'prompts' ? extractPrompts(bytes) : null;
+  const extracted: ExtractedDocument = rows
+    ? { type: 'text', pages: null, text: rows.map((r) => r.text).join('\n'), pageStarts: [], hidden: emptyHidden() }
+    : await extractDocument(bytes);
 
   const hasText = extracted.text.trim() !== '';
-  const chunks = hasText ? chunkText(extracted.text) : [];
+  const chunks = rows ?? (hasText ? chunkText(extracted.text) : []);
 
   // Pass 1: screen sequentially (scorer uses shared singletons) with the local judge only.
   const reports: ScreeningReport[] = [];
@@ -196,8 +208,8 @@ export async function scanDocument(
     }
     if (report.decision !== 'ALLOW') {
       flagged.push({
-        chunk: i,
-        page: pageForOffset(chunks[i].start, extracted.pageStarts),
+        chunk: rows ? rows[i].index : i,
+        page: rows ? null : pageForOffset((chunks[i] as Chunk).start, extracted.pageStarts),
         score: report.compositeScore,
         layers: extractTriggeredLayers(report),
         reasoning: report.reasoning,
@@ -218,6 +230,7 @@ export async function scanDocument(
     documentId: makeDocumentId(),
     filename,
     sha256,
+    kind,
     type: extracted.type,
     pages: extracted.pages,
     chars: extracted.text.length,
