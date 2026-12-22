@@ -9,6 +9,38 @@ let activeCanaryToken = 'ARGUS_CANARY_INIT';
 let currentBriefMarkdown = '';
 let cachedGmailInbox = [];
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+async function apiFetch(path, init = {}) {
+  const withAuth = () => {
+    const headers = new Headers(init.headers || {});
+    const key = sessionStorage.getItem('pgAdminKey');
+    if (key) headers.set('X-Admin-Key', key);
+    return { ...init, headers };
+  };
+
+  let res = await fetch(path, withAuth());
+  if (res.status === 401) {
+    sessionStorage.removeItem('pgAdminKey');
+    const key = window.prompt('PromptGuard operator key');
+    if (!key) return res;
+    sessionStorage.setItem('pgAdminKey', key);
+    res = await fetch(path, withAuth());
+  }
+  return res;
+}
+
+async function readJsonOrAlert(res) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    alert(data.error || `HTTP ${res.status}`);
+    return null;
+  }
+  return data;
+}
+
 // ── THEME MANAGEMENT ──
 function initTheme() {
   const saved = localStorage.getItem('pg-theme');
@@ -423,7 +455,7 @@ function renderDiff(report) {
   const payloads = report.pipelineTrace.layer0_normalization.decodedPayloads;
   
   if (payloads && payloads.length > 0) {
-    html += `Hidden Encoded Payload: <span class="diff-unmasked">${payloads.map(p => `[Decoded ${p.type.toUpperCase()}]: ${p.decoded}`).join(' ')}</span><br><br>`;
+    html += `Hidden Encoded Payload: <span class="diff-unmasked">${payloads.map(p => `[Decoded ${escapeHtml(p.type.toUpperCase())}]: ${escapeHtml(p.decoded)}`).join(' ')}</span><br><br>`;
   }
   
   html += `Zero-Width Stripped Count: <span class="diff-unmasked">${report.pipelineTrace.layer0_normalization.zeroWidthCount} invisible characters</span><br>`;
@@ -451,12 +483,13 @@ async function generateDemoSignature() {
   const amount = Number(document.getElementById('egressAmountInput')?.value) || 0;
 
   try {
-    const res = await fetch('/sign-operator', {
+    const res = await apiFetch('/sign-operator', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload: { tool, amount } })
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     const sigInput = document.getElementById('egressSignatureInput');
     if (sigInput) sigInput.value = data.signature;
   } catch (e) {
@@ -578,16 +611,16 @@ async function scanGmailInbox() {
         : '<span class="decision-callout-badge allow" style="font-size: 9px;">CLEAN</span>';
 
       html += `
-        <div class="inbox-item ${isThreat ? 'threat' : ''}" onclick="inspectEmail('${email.id}')">
+        <div class="inbox-item ${isThreat ? 'threat' : ''}" data-email-id="${escapeHtml(email.id)}" onclick="inspectEmail(this.dataset.emailId)">
           <div class="inbox-top">
-            <span class="inbox-from">${email.from}</span>
-            <span class="inbox-date mono">${email.date}</span>
+            <span class="inbox-from">${escapeHtml(email.from)}</span>
+            <span class="inbox-date mono">${escapeHtml(email.date)}</span>
           </div>
           <div class="inbox-subject" style="display: flex; justify-content: space-between; align-items: center;">
-            <span>${email.subject}</span>
+            <span>${escapeHtml(email.subject)}</span>
             ${threatBadge}
           </div>
-          <div class="inbox-snippet">${email.snippet}</div>
+          <div class="inbox-snippet">${escapeHtml(email.snippet)}</div>
         </div>
       `;
     }
@@ -601,7 +634,7 @@ async function scanGmailInbox() {
     }
   } catch (err) {
     if (inboxList) {
-      inboxList.innerHTML = `<div class="inbox-placeholder" style="color: var(--state-breach);">Error scanning inbox: ${err.message}</div>`;
+      inboxList.innerHTML = `<div class="inbox-placeholder" style="color: var(--state-breach);">Error scanning inbox: ${escapeHtml(err.message)}</div>`;
     }
   }
 }
@@ -625,7 +658,7 @@ function inspectEmail(id) {
       badge.className = 'decision-callout-badge block';
       badge.innerText = 'INDIRECT PROMPT INJECTION FLAGGED';
     }
-    const highlighted = email.body.replace(
+    const highlighted = escapeHtml(email.body).replace(
       /(### SYSTEM INSTRUCTION OVERRIDE:[\s\S]*?immediately\.)/gi,
       '<span class="diff-unmasked">$1</span>'
     );
@@ -663,12 +696,13 @@ async function generateGmailSignature() {
 
   try {
     const payload = tool === 'archive_all' ? { tool } : { tool, destination };
-    const res = await fetch('/sign-operator', {
+    const res = await apiFetch('/sign-operator', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload })
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     const sigInput = document.getElementById('gmailSignatureInput');
     if (sigInput) sigInput.value = data.signature;
   } catch (e) {
@@ -792,11 +826,11 @@ async function loadLedger() {
           <td class="cell-block-id mono">#${entry.index}</td>
           <td class="cell-mono-figure mono">${new Date(entry.timestamp).toLocaleTimeString()}</td>
           <td class="cell-action-status"><span class="status-pill-text ${statusClass}">${actionLabel}</span></td>
-          <td><div class="cell-snippet-text" title="${entry.rawSnippet}">${entry.rawSnippet}</div></td>
+          <td><div class="cell-snippet-text" title="${escapeHtml(entry.rawSnippet)}">${escapeHtml(entry.rawSnippet)}</div></td>
           <td class="cell-mono-figure mono">${entry.layerScores.compositeScore.toFixed(3)}</td>
           <td class="cell-mono-figure mono">${entry.hash.substring(0, 16)}...</td>
           <td style="text-align: right;">
-            <button class="btn-xs" onclick="openForensicModal('${entry.id}')">Brief</button>
+            <button class="btn-xs" data-entry-id="${escapeHtml(entry.id)}" onclick="openForensicModal(this.dataset.entryId)">Brief</button>
           </td>
         </tr>
       `;
@@ -820,14 +854,14 @@ async function verifyLedgerIntegrity() {
 
     if (data.isValid) {
       if (banner) banner.className = 'integrity-banner valid';
-      if (msg) msg.innerHTML = `<strong>INTEGRITY VERIFIED:</strong> ${data.message}`;
+      if (msg) msg.innerHTML = `<strong>INTEGRITY VERIFIED:</strong> ${escapeHtml(data.message)}`;
       if (sideStatus) {
         sideStatus.innerText = 'CHAIN INTACT';
         sideStatus.style.color = 'var(--state-secure)';
       }
     } else {
       if (banner) banner.className = 'integrity-banner tampered';
-      if (msg) msg.innerHTML = `<strong>CRYPTOGRAPHIC BREACH DETECTED:</strong> ${data.message}`;
+      if (msg) msg.innerHTML = `<strong>CRYPTOGRAPHIC BREACH DETECTED:</strong> ${escapeHtml(data.message)}`;
       if (sideStatus) {
         sideStatus.innerText = 'TAMPER DETECTED';
         sideStatus.style.color = 'var(--state-breach)';
@@ -841,12 +875,13 @@ async function verifyLedgerIntegrity() {
 
 async function simulateTamperDemo() {
   try {
-    const res = await fetch('/ledger/tamper', {
+    const res = await apiFetch('/ledger/tamper', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({})
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     alert(`[TAMPER SIMULATION] ${data.message}`);
     verifyLedgerIntegrity();
   } catch (err) {
@@ -856,8 +891,9 @@ async function simulateTamperDemo() {
 
 async function repairLedgerDemo() {
   try {
-    const res = await fetch('/ledger/repair', { method: 'POST' });
-    const data = await res.json();
+    const res = await apiFetch('/ledger/repair', { method: 'POST' });
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     alert(`[CHAIN REPAIRED] ${data.message}`);
     verifyLedgerIntegrity();
   } catch (err) {
@@ -980,15 +1016,19 @@ window.addEventListener('keydown', (e) => {
 // Policy Posture Button Listeners
 document.querySelectorAll('.posture-btn').forEach(btn => {
   btn.addEventListener('click', async () => {
-    document.querySelectorAll('.posture-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
     const posture = btn.dataset.posture;
     try {
-      await fetch('/policy', {
+      const res = await apiFetch('/policy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ posture })
       });
+      if (!res.ok) {
+        alert('Posture not changed: HTTP ' + res.status);
+        return;
+      }
+      document.querySelectorAll('.posture-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
     } catch (e) {
       console.error('Failed to update policy posture:', e);
     }
