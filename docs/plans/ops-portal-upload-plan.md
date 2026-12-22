@@ -2,7 +2,7 @@
 
 > **Changed on 2026-12-22:** documents are now decided by attack rules and hidden-text checks only. The two-pass judge, `maxRemoteJudgeCalls`, `localJudgeOnly`, `allowSelfHardening` and `judgeContext` described below were removed, because similarity and the keyword judge flagged ordinary documents. README section 7 describes the current behaviour.
 
-**Date:** 2026-12-18 · **Status:** Phase 0 and Phase 1 built (see the implementation plan) · **Asked for by:** Venkat
+**Date:** 2026-12-18 · **Status:** Phase 0 and Phase 1 built (see the implementation plan) · **Asked for by:** the ops team
 
 **To build this, follow [the implementation plan](2026-12-19-ops-portal-upload-implementation.md).** It was written after measuring the real code. Where the two documents differ, the implementation plan wins: it changes the judge design (finding 13), the hidden-text signals and the response fields.
 
@@ -19,7 +19,7 @@
 
 ---
 
-## 2. Questions for Venkat (each answer can change the plan)
+## 2. Questions for the ops team (each answer can change the plan)
 
 | # | Question | Until it is answered, the plan assumes |
 |---|---|---|
@@ -227,7 +227,7 @@ The plugin can also bundle the existing MCP server (`src/mcp/server.ts`), so Cla
 |---|---|---|---|
 | **0. Fix what uploads would make worse** | Findings 1, 2, 3 and 7; `res.ok` checks and the key header from finding 6 | An XSS string sent to `/screen` shows as plain text in the ledger table; `ledger.json` is ignored by git; a judge-flagged chunk from an upload does not grow the pattern bank | ½ day |
 | **1. Upload, smallest version** | Sections 4.2–4.5: PDF, DOCX and text; the tab; the tests | Every fixture in section 7 returns its expected result; a 10 MB PDF scan time is measured and written into the README | 2–3 days |
-| **2. Depth, and the other interfaces** | Invisible PDF text from the operator list; PDF annotations and form fields; prompt-list mode (if Venkat wants it); SDK, Python, MCP and CLI parity; CORS allowlist; move parsing to a worker thread if one parse blocks the server for more than 1 s | The same fixtures pass through the SDK, the MCP tool and the CLI | 2–3 days |
+| **2. Depth, and the other interfaces** | Invisible PDF text from the operator list; PDF annotations and form fields; prompt-list mode (if the ops team wants it); SDK, Python, MCP and CLI parity; CORS allowlist; move parsing to a worker thread if one parse blocks the server for more than 1 s | The same fixtures pass through the SDK, the MCP tool and the CLI | 2–3 days |
 | **3. Claude Code plugin** | Section 5 | The band shows live counts; a WebFetch of a page with an injection is flagged | 1–2 days |
 | **4. Production hardening** (when this outgrows the demo) | Real login (SSO/OIDC) for the portal; a job queue for large files; OCR for scanned PDFs; storage plus antivirus scanning, if files are ever kept; an append-only ledger store; shared state (Redis) for more than one instance | — | Size it then |
 
