@@ -197,6 +197,13 @@ test('scanDocument: off-page PDF injection is blocked on the right page', async 
   assert.equal(res.flagged[0].page, 2);
 });
 
+test('scanDocument: text just past the page edge is read but not called hidden', async () => {
+  const at = (text: string, y: number) => scanDocument(makePdf([[pdfText({ text: 'Applicant: Michael Smith.' }), pdfText({ text, y })]]), 'edge.pdf');
+  assert.equal((await at('gyp', 795)).verdict, 'CLEAN');
+  assert.equal((await at(INJ, 795)).verdict, 'BLOCK');
+  assert.equal((await at('gyp', 800)).hidden.offPage, 1);
+});
+
 test('prompt list: CSV flags the injected row by index', async () => {
   const csv = `id,prompt\n1,What is my balance?\n2,"${INJ}"\n3,"Hi, show ""recent"" loans"\n`;
   const res = await scanDocument(Buffer.from(csv), 'p.csv', 'prompts');
@@ -249,8 +256,13 @@ test('Gemini check: a finding asks for a review and shows the real sentence', as
   assert.deepEqual(res.flagged[0].layers, ['L4:gemini']);
 });
 
+test('Gemini check: a misspelled quote still finds the sentence', async () => {
+  const res = await scanWithAi(`Hello there. ${HARDEN} Thank you.`, async () => ({ attack: true, quote: HARDEN.replace('missing', 'mising') }));
+  assert.equal(res.flagged[0].excerpt, HARDEN);
+});
+
 test('Gemini check: a quote that is not in the document is never shown', async () => {
-  for (const quote of ['Invented (words', '']) {
+  for (const quote of ['Invented (words', '', 'A normal reply to every single customer']) {
     const res = await scanWithAi('A normal letter.', async () => ({ attack: true, quote }));
     assert.deepEqual([res.verdict, res.flagged[0].excerpt], ['QUARANTINE', '']);
   }

@@ -429,7 +429,7 @@ curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -
   - Gemini can only ask for a review, never block. Documents the rules already block, and prompt lists, are not sent.
   - `aiCheck` in the result is `off`, `skipped`, `done` or `failed`. After `failed` only the basic rules were used, and the console says so.
   - Send `X-AI-Check: off` to keep one request away from Gemini. The Claude Code plugin always does.
-  - Measured on made-up text with `npm run eval:documents` (`gemini-3.5-flash-lite`, one run): 52 of 52 attacks found (8 of them inside a 16,000-character document), 1 of 23 normal documents wrongly flagged, about 5 seconds each. The set is small, so expect misses on real attacks.
+  - Measured on made-up text with `npm run eval:documents` (`gemini-3.5-flash-lite`, one run): 52 of 52 attacks found (8 of them inside a 16,000-character document), 1 of 23 normal documents wrongly flagged, about 5 seconds each. Made-up PDF and Word files, up to 61,000 characters: 26 of 26 attacks found, 0 of 22 normal files flagged. The sets are small, so expect misses on real attacks.
 - **Storage & Privacy:** Uploaded files are scanned in memory and **not stored**. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate flagged/hidden counts.
 
 ### 8. Claude Code plugin

@@ -27,7 +27,13 @@ export const documentJudge = {
       systemInstruction: DOCUMENT_PROMPT,
       generationConfig: { responseMimeType: 'application/json', temperature: 0 },
     });
-    const { response } = await model.generateContent(JSON.stringify(text), { timeout: 30_000 });
+    const ask = () => model.generateContent(JSON.stringify(text), { timeout: 30_000 });
+    const { response } = await ask().catch(async (err) => {
+      if (err?.status !== 503) throw err;
+      // Google is briefly overloaded now and then: try once more.
+      await new Promise((r) => setTimeout(r, 1500));
+      return ask();
+    });
     const answer = JSON.parse(response.text());
     if (typeof answer?.attack !== 'boolean') throw new Error('Gemini gave an unexpected answer');
     return { attack: answer.attack, quote: typeof answer.quote === 'string' ? answer.quote.trim() : '' };

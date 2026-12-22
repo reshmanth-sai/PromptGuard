@@ -159,6 +159,19 @@ function sentenceAround(text: string, index: number, length: number): { start: n
   return { start, excerpt: text.slice(from, Math.min(end, from + LIMITS.excerptChars)).trim() };
 }
 
+/**
+ * Finds the passage Gemini quoted. It may change the spacing or misspell a word, so the longest correct start
+ * (at least 4 words) is enough. Null when the quote is not in the document.
+ */
+function findQuote(text: string, quote: string): RegExpMatchArray | null {
+  const words = quote.split(/\s+/).filter(Boolean).slice(0, 60).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  for (let n = words.length; n > 0 && n >= Math.min(4, words.length); n--) {
+    const match = text.match(new RegExp(words.slice(0, n).join('\\s+')));
+    if (match) return match;
+  }
+  return null;
+}
+
 /** Extracts text, screens overlapping chunks against the attack rules, asks Gemini when that is turned on, and returns one combined document verdict. */
 export async function scanDocument(
   bytes: Buffer,
@@ -228,9 +241,7 @@ export async function scanDocument(
       const { attack, quote } = await documentJudge.check(extracted.text);
       aiCheck = 'done';
       if (attack) {
-        // Gemini may change the spacing. A quote that is not in the document is not shown as if it were.
-        const words = quote.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-        const match = words.length > 0 ? extracted.text.match(new RegExp(words.join('\\s+'))) : null;
+        const match = findQuote(extracted.text, quote);
         const at = match?.index ?? -1;
         const { start, excerpt } = match ? sentenceAround(extracted.text, at, match[0].length) : { start: -1, excerpt: '' };
         const seen = flagged.get(`at-${start}`);
