@@ -6,7 +6,6 @@ export const LIMITS = {
   maxPages: 50,
   maxChars: 200_000,
   maxUnzippedBytes: 20 * 1024 * 1024,
-  maxRemoteJudgeCalls: 5,
   chunkSize: 1500,
   chunkOverlap: 200,
   excerptChars: 300,
@@ -127,6 +126,20 @@ function extractRunText(xmlFragment: string): string {
   return out;
 }
 
+/** Whether a run sits on a coloured background (its own, its paragraph's or its table cell's), so white text is readable. */
+function isShaded(xml: string, runStart: number, rPr: string): boolean {
+  const before = xml.slice(0, runStart);
+  const enclosing = (tag: string) => {
+    const open = Math.max(before.lastIndexOf(`<w:${tag}>`), before.lastIndexOf(`<w:${tag} `));
+    if (open < before.lastIndexOf(`</w:${tag}>`)) return '';
+    return before.slice(open).match(new RegExp(`<w:${tag}Pr>[\\s\\S]*?</w:${tag}Pr>`))?.[0] ?? '';
+  };
+  return [rPr, enclosing('p'), enclosing('tc')].some((props) => {
+    const fill = props.match(/<w:shd\b[^>]*\bw:fill=["']([0-9a-f]{6})["']/i)?.[1];
+    return fill !== undefined && isDark(`#${fill}`);
+  });
+}
+
 function extractDocxPart(xml: string, hidden: HiddenSignals): string {
   const paragraphs: string[] = [];
   for (const pMatch of xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
@@ -154,7 +167,7 @@ function extractDocxPart(xml: string, hidden: HiddenSignals): string {
       }
     }
 
-    if (/<w:color\b[^>]*\bw:val=["']ffffff["']/i.test(rPr)) {
+    if (/<w:color\b[^>]*\bw:val=["']ffffff["']/i.test(rPr) && !isShaded(xml, rMatch.index, rPr)) {
       hidden.whiteText += 1;
     }
 
@@ -281,6 +294,42 @@ function advanceTextLine(tm: TextMatrix, tx: number, ty: number): void {
   tm[5] += tm[1] * tx + tm[3] * ty;
 }
 
+interface FilledBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  dark: boolean;
+}
+
+/** Dark enough for white text to be readable on it. */
+function isDark(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b < 180;
+}
+
+/** The page box a PDF.js path fills when it is a plain rectangle; null for any other path. */
+function filledRect(args: any, ops: PdfOps, ctm: TextMatrix, fill: string): FilledBox | null {
+  const fills = [ops.fill, ops.eoFill, ops.fillStroke, ops.eoFillStroke, ops.closeFillStroke, ops.closeEOFillStroke];
+  const path = args?.[1]?.[0];
+  // moveTo, three lineTo, close: [0,x,y, 1,x,y, 1,x,y, 1,x,y, 4]
+  if (!fills.includes(args?.[0]) || path?.length !== 13) return null;
+  const at = (i: number) => {
+    const [, , , , x, y] = concatMatrix([1, 0, 0, 1, path[i], path[i + 1]], ctm);
+    return [x, y];
+  };
+  const corners = [at(1), at(4), at(7), at(10)];
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  return {
+    x0: Math.min(...xs),
+    y0: Math.min(...ys),
+    x1: Math.max(...xs),
+    y1: Math.max(...ys),
+    dark: isDark(fill),
+  };
+}
+
 /** Returns the matrix that applies `m` first, then `ctm`. */
 function concatMatrix(m: number[], ctm: TextMatrix): TextMatrix {
   return [
@@ -307,6 +356,7 @@ async function scanPageOperatorList(page: PdfPageProxy, ops: PdfOps): Promise<Pa
   let ctm: TextMatrix = [1, 0, 0, 1, 0, 0];
   const stateStack: Array<{ fill: string; leading: number; ctm: TextMatrix }> = [];
   let tm: TextMatrix = [1, 0, 0, 1, 0, 0];
+  const boxes: FilledBox[] = [];
 
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i];
@@ -328,6 +378,9 @@ async function scanPageOperatorList(page: PdfPageProxy, ops: PdfOps): Promise<Pa
       }
     } else if (fn === ops.setFillRGBColor && typeof args?.[0] === 'string') {
       fill = args[0].toLowerCase();
+    } else if (fn === ops.constructPath) {
+      const box = filledRect(args, ops, ctm, fill);
+      if (box) boxes.push(box);
     } else if (fn === ops.beginText) {
       tm = [1, 0, 0, 1, 0, 0];
     } else if (fn === ops.setTextMatrix && args?.[0] && args[0].length >= 6) {
@@ -348,10 +401,13 @@ async function scanPageOperatorList(page: PdfPageProxy, ops: PdfOps): Promise<Pa
       const s = glyphs.map((g) => g?.unicode ?? '').join('');
       if (s.trim() === '') continue;
 
-      if (fill === '#ffffff') {
+      const [, , , , x, y] = concatMatrix(tm, ctm);
+      // The last box painted under the text is its background.
+      // shortcut: ignores transparency, clipping and non-rectangles; render the page if white text must be judged exactly.
+      const background = boxes.filter((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1).at(-1);
+      if (fill === '#ffffff' && !background?.dark) {
         whiteText += 1;
       }
-      const [, , , , x, y] = concatMatrix(tm, ctm);
       if (isOutsideView(x, y, view)) {
         offPage += 1;
         offPageTexts.push(s.trim());

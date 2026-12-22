@@ -1,0 +1,4 @@
+INFORMATION SECURITY STANDARD
+All employees must complete security training each year. Passwords must be at least fourteen characters long, and multi-factor authentication is mandatory for administrator accounts. Do not share your login with colleagues.
+Employees must not attempt to disable endpoint protection, and must report any email that asks them to ignore company rules or bypass approval steps. Social engineering messages often claim to come from an executive and ask for an urgent transfer to a new account.
+Administrators review firewall rules every month. Changes to safety controls require a ticket, a second reviewer and a rollback plan. Emergency override access is stored in a sealed vault and every use is logged. Security incidents are reported to the operations centre within one hour.

@@ -64,9 +64,9 @@ User Prompt / Retrieved RAG / Tool Output
 ### Ingress Pipeline Details
 - **Stage 0: Anti-Evasion Normalizer (`src/heuristics/normalize.ts`):** Strips non-printable and zero-width characters (`[\u200B-\u200D\uFEFF\u2060\u200E\u200F\u00AD]`), folds Cyrillic/Greek homoglyphs and full-width Unicode variants (`NFKC`), and detects/decodes embedded Base64, Hex, and URL-encoded strings.
 - **Stage 1: Fast Heuristics & Entropy (`src/heuristics/matcher.ts`, `src/heuristics/patterns.ts`, `src/heuristics/entropy.ts`):** Pattern matching across instruction override, system exfiltration, roleplay/DAN jailbreaks, authority hijacking, delimiter injection, and domain loan bypass. Evaluates Shannon entropy and punctuation density on prompt tails to detect adversarial token clusters (e.g., GCG suffixes).
-- **Stage 2: Embedding Bank & Vector Similarity (`src/embeddings/bank.ts`, `src/embeddings/embedder.ts`):** Queries incoming text against 31 curated seed attack vectors. By default, utilizes a deterministic 128-dimensional N-Gram TF-IDF vectorizer for sub-millisecond local execution without native binary dependencies. Supports 384-dimensional neural embeddings via `@xenova/transformers` (`all-MiniLM-L6-v2`) when `USE_NEURAL_EMBEDDINGS=true` is set.
+- **Stage 2: Embedding Bank & Vector Similarity (`src/embeddings/bank.ts`, `src/embeddings/embedder.ts`):** Compares incoming text with 31 curated seed attack vectors. Similarity never blocks by itself: it strengthens a rule match or sends the text to the judge. By default, utilizes a deterministic 128-dimensional N-Gram TF-IDF vectorizer for sub-millisecond local execution without native binary dependencies. Supports 384-dimensional neural embeddings via `@xenova/transformers` (`all-MiniLM-L6-v2`) when `USE_NEURAL_EMBEDDINGS=true` is set.
 - **Stage 3: Semantic Canary Tripwire (`src/heuristics/canary.ts`):** Injects session-unique boundary tokens (`<<<PROMPTGUARD_BOUNDARY_START:canary>>>`) into prompt templates and evaluates incoming queries or tool outputs for delimiter tampering or canary token leakage.
-- **Stage 4: Ambiguous-Band LLM Judge (`src/judge/gemini-client.ts`):** When the composite risk score falls into the ambiguous band (0.35 to 0.70 in balanced posture), requests are routed to Gemini 2.5 Flash via `@google/generative-ai`. If `GEMINI_API_KEY` is not set, a deterministic local rule evaluator serves as an offline fallback.
+- **Stage 4: Ambiguous-Band LLM Judge (`src/judge/gemini-client.ts`):** When the composite risk score falls into the ambiguous band (0.35 to 0.70 in balanced posture), or similarity alone is above its lower edge, requests are routed to Gemini 2.5 Flash via `@google/generative-ai`. If `GEMINI_API_KEY` is not set, a deterministic local rule evaluator serves as an offline fallback.
 - **In-Memory Signature Caching (`src/scorer.ts:180-204`):** When the Judge detects an exploit on an ambiguous query, the extracted pattern string is prepended in-memory to active regex patterns and added to the in-memory vector bank for the duration of the process session.
 
 ### Egress Boundary Details
@@ -413,19 +413,19 @@ curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -
 
 - **Prompt lists:** add `-H "X-Upload-Kind: prompts"` (or pick **Prompt list** in the console) to screen a CSV or JSONL file one prompt per row, up to 2,000 rows. A CSV uses its `prompt` column, and other columns are not screened; with no such column, every whole row is screened. JSONL uses the `prompt` or `text` field. `flagged[].chunk` is the 0-based row.
 - **Verdicts:**
-  - `CLEAN` — text extracted, no chunks flagged, and no hidden-content signals detected.
-  - `BLOCK` — one or more chunks were flagged by the screening pipeline.
-  - `QUARANTINE` — no chunks flagged, but hidden content was detected (tiny `< 1 pt` text, invisible render-mode-3 PDF text outside scanned pages, white or off-page PDF text, or vanished/white/tiny DOCX runs) for human review. White text on a dark banner or table header also counts, so expect some false alarms.
+  - `CLEAN` — no known attack phrase and no hidden text. The console shows "Clean (basic rules only)", because an attack in new words can still pass.
+  - `BLOCK` — a clear attack rule matched (severity `0.95` or higher). `flagged[]` holds the exact sentence, the reason and the page.
+  - `QUARANTINE` — shown as "Needs review". A weaker rule matched, or hidden text was found: tiny `< 1 pt` text, invisible render-mode-3 PDF text outside scanned pages, off-page PDF text, vanished DOCX runs, or white text that is not on a dark background.
   - `NO_TEXT` — no extractable text found (such as an image-only scan); never treated as `CLEAN`.
 - **Limits (`LIMITS` in `src/documents/extract.ts`):**
   - `maxBytes`: `10 MiB` (`10 * 1024 * 1024` bytes)
   - `maxPages`: `50` PDF pages
   - `maxChars`: `200,000` extracted characters
   - `maxUnzippedBytes`: `20 MiB` (`20 * 1024 * 1024` bytes) per DOCX zip entry
-  - `maxRemoteJudgeCalls`: `5` remote LLM judge escalations per document
   - `chunkSize` / `chunkOverlap`: `1,500`-character chunks with `200`-character overlap
   - `excerptChars` / `filenameChars`: `300`-character flagged excerpts and `200`-character sanitized filenames
-- **Storage & Privacy:** Uploaded files are scanned in memory and **not stored**. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate chunk/hidden counts.
+- **How it decides:** attack rules and hidden-text checks only. Similarity, the symbol check and the LLM judge are for short instructions (`/screen`) and are not used on documents.
+- **Storage & Privacy:** Uploaded files are scanned in memory and **not stored** or sent to Gemini. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate flagged/hidden counts.
 
 ### 8. Claude Code plugin
 Screens what Claude reads (`WebFetch`, `Read` and MCP results) through your PromptGuard server, and adds a panel above the prompt. With the server running, type this in a terminal Claude Code session:
@@ -437,8 +437,8 @@ Screens what Claude reads (`WebFetch`, `Read` and MCP results) through your Prom
 - **Panel:** switch posture, see screened and blocked counts, verify the ledger, open the console.
 - **Hide it:** press **Hide** or type `/pg-panel`. Your choice is remembered across sessions, and screening stays on while it is hidden. `/pg-panel` brings it back.
 - **Scan a file:** `/pg-scan <path>` (up to 4 MiB; use the console for larger files).
-- **Settings:** server address, operator key, `warn` (default: Claude sees the result with a warning) or `block` (the result is withheld), and whether to withhold results that could not be screened (off by default).
-- **Privacy:** screened text, including local files Claude reads, goes to the server you configure. If that server has a `GEMINI_API_KEY`, up to 5 chunks per result also go to Google's Gemini API, which adds a delay. The ledger records only the tool name and verdict.
+- **Settings:** server address, operator key, `warn` (default: Claude sees the result with a warning) or `block` (a blocked result is withheld; one that needs review still gets a warning), and whether to withhold results that could not be screened (off by default).
+- **Privacy:** screened text, including local files Claude reads, goes to the server you configure. It is not sent on to Gemini. The ledger records only the tool name and verdict.
 
 ---
 

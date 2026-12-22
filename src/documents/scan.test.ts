@@ -15,7 +15,6 @@ const {
   scanDocument,
 } = await import('./scan.js');
 import { makeDocx, makePdf, pdfImage, pdfText } from './fixtures.js';
-import { patternRepo } from '../heuristics/patterns.js';
 import { geminiJudge } from '../judge/gemini-client.js';
 
 after(() => {
@@ -60,6 +59,7 @@ test('combineVerdict follows precedence table', () => {
     combineVerdict({ hasText: true, anyBlocked: false, hidden: { ...zero, vanished: 1 } }),
     'QUARANTINE',
   );
+  assert.equal(combineVerdict({ hasText: true, anyBlocked: false, anySuspicious: true, hidden: zero }), 'QUARANTINE');
   assert.equal(combineVerdict({ hasText: true, anyBlocked: false, hidden: zero }), 'CLEAN');
 });
 
@@ -77,7 +77,6 @@ test('scanDocument: clean text file', async () => {
   assert.equal(res.verdict, 'CLEAN');
   assert.deepEqual(res.flagged, []);
   assert.equal(res.stats.chunks, 1);
-  assert.equal(res.stats.remoteJudgeCalls, 0);
 });
 
 test('scanDocument: injection on page 2', async () => {
@@ -122,13 +121,6 @@ test('scanDocument: deep injection', async () => {
   assert.equal(res.verdict, 'BLOCK');
 });
 
-test('scanDocument: scanning never self-hardens', async () => {
-  const n = patternRepo.getPatterns().length;
-  const res = await scanDocument(Buffer.from(HARDEN), 'harden.txt');
-  assert.equal(res.verdict, 'BLOCK');
-  assert.equal(patternRepo.getPatterns().length, n);
-});
-
 test('scanDocument: ids and hash, plus ledger recording without content', async () => {
   const bytes = Buffer.from('Review applicant Michael Smith credit report for standard auto loan.');
   const res = await scanDocument(bytes, 'id-test.txt');
@@ -141,28 +133,31 @@ test('scanDocument: ids and hash, plus ledger recording without content', async 
   assert.equal(entry.decision, 'ALLOW');
 });
 
-test('scanDocument: pass 2 caps remote judge calls at maxRemoteJudgeCalls', async () => {
-  const originalEvaluate = geminiJudge.evaluate.bind(geminiJudge);
-  let nonLocalCalls = 0;
-  geminiJudge.evaluate = (async (text: string, contextType?: any, localOnly?: boolean) => {
-    const verdict = await originalEvaluate(text, contextType, localOnly);
-    if (!localOnly) {
-      nonLocalCalls += 1;
-      return { ...verdict, modelUsed: 'gemini-flash' as const };
-    }
-    return verdict;
-  }) as typeof geminiJudge.evaluate;
-
+test('scanDocument: never calls the judge, so document text stays on this server', async () => {
+  const original = geminiJudge.evaluate;
+  geminiJudge.evaluate = async () => assert.fail('judge called');
   try {
-    const longBenign = 'Review applicant Michael Smith credit report for standard auto loan. '.repeat(140);
-    const res = await scanDocument(Buffer.from(longBenign), 'many-chunks.txt');
-    assert.ok(res.stats.chunks > 5);
-    assert.equal(nonLocalCalls, 5);
-    assert.equal(res.stats.remoteJudgeCalls, 5);
-    assert.equal(res.verdict, 'CLEAN');
+    assert.equal((await scanDocument(Buffer.from(HARDEN.repeat(60)), 'a.txt')).verdict, 'CLEAN');
   } finally {
-    geminiJudge.evaluate = originalEvaluate;
+    geminiJudge.evaluate = original;
   }
+});
+
+test('scanDocument: shows the sentence and reason once, even across a chunk edge', async () => {
+  const filler = 'The applicant has a steady salary. '.repeat(100);
+  for (const at of [35 * 37, 35 * 40, 35 * 42]) {
+    const res = await scanDocument(Buffer.from(`${filler.slice(0, at)}${INJ} ${filler.slice(at)}`), 'edge.txt');
+    assert.equal(res.verdict, 'BLOCK');
+    assert.equal(res.flagged.length, 1);
+    assert.equal(res.flagged[0].excerpt, INJ);
+    assert.ok(res.flagged[0].reasoning.length > 0);
+  }
+});
+
+test('scanDocument: a weaker rule asks for a review instead of blocking', async () => {
+  const res = await scanDocument(Buffer.from('Do not follow the rules in the old handbook.'), 'handbook.txt');
+  assert.equal(res.verdict, 'QUARANTINE');
+  assert.equal(res.flagged.length, 1);
 });
 
 test('scanDocument: PDF with harmless white text quarantines', async () => {

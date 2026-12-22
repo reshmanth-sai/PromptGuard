@@ -1,5 +1,7 @@
 # Ops Portal Document Upload: Audit and Architecture Plan
 
+> **Changed on 2026-12-22:** documents are now decided by attack rules and hidden-text checks only. The two-pass judge, `maxRemoteJudgeCalls`, `localJudgeOnly`, `allowSelfHardening` and `judgeContext` described below were removed, because similarity and the keyword judge flagged ordinary documents. README section 7 describes the current behaviour.
+
 **Date:** 2026-12-18 · **Status:** Phase 0 and Phase 1 built (see the implementation plan) · **Asked for by:** Venkat
 
 **To build this, follow [the implementation plan](2026-12-19-ops-portal-upload-implementation.md).** It was written after measuring the real code. Where the two documents differ, the implementation plan wins: it changes the judge design (finding 13), the hidden-text signals and the response fields.

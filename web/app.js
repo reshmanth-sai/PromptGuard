@@ -1,7 +1,7 @@
 /** PromptGuard console: routing, requests and rendering. Wording lives in explain.js. */
 import {
   LAYERS, SAMPLES, RED_TEAM, TOOLS, DISGUISES,
-  esc, plural, explainReport, explainDocument, explainTool, toolCall, signPayload, tally, pageOf, disguise,
+  esc, plural, explainReport, explainDocument, explainTool, toolCall, signPayload, outcome, tally, pageOf, disguise,
 } from './explain.js';
 
 const $ = (id) => document.getElementById(id);
@@ -239,8 +239,8 @@ async function loadTotals() {
       ? '<div><h2>Your first check starts the record</h2><p class="soft">Totals will appear here as PromptGuard makes decisions.</p></div>'
       : `<div><h2>${plural(n.all, 'check')} so far</h2><p class="soft">Counted from your own record, test runs included. <a href="#activity">See every decision</a></p></div>
          <div><div class="bar" aria-hidden="true">
-           ${[['', n.ALLOW], ['stopped', n.BLOCK], ['decoyed', n.HONEY_POT_DECOY]].filter(([, c]) => c).map(([k, c]) => `<div class="${k}" style="flex:${c}"></div>`).join('')}</div>
-         <div class="keys"><span><b>${n.ALLOW}</b>allowed</span><span><b>${n.BLOCK}</b>stopped</span><span><b>${n.HONEY_POT_DECOY}</b>answered with a decoy</span></div></div>`;
+           ${[['', n.ALLOW], ['stopped', n.BLOCK], ['review', n.REVIEW], ['decoyed', n.HONEY_POT_DECOY]].filter(([, c]) => c).map(([k, c]) => `<div class="${k}" style="flex:${c}"></div>`).join('')}</div>
+         <div class="keys"><span><b>${n.ALLOW}</b>allowed</span><span><b>${n.BLOCK}</b>stopped</span>${n.REVIEW ? `<span><b>${n.REVIEW}</b>to review</span>` : ''}<span><b>${n.HONEY_POT_DECOY}</b>answered with a decoy</span></div></div>`;
   } catch (err) {
     $('totals').innerHTML = `<div><h2>Totals aren’t available</h2><p class="soft">${esc(err.message)}</p></div>`;
   }
@@ -275,7 +275,7 @@ const selectDoc = picker($('docs'), docs, ({ answer, result }) => {
   if (!result) { $('docAnswer').innerHTML = verdict(answer); return; }
   const rows = result.flagged.map((f) => [
     result.kind === 'prompts' ? `Prompt ${f.chunk + 1}` : f.page ? `Page ${f.page}` : `Passage ${f.chunk + 1}`,
-    f.excerpt,
+    `${f.reasoning}: “${f.excerpt}”`,
   ]);
   rows.push(['File fingerprint (SHA-256)', result.sha256]);
   if (result.worstReport) rows.push(['From the engine', result.worstReport.reasoning]);
@@ -388,8 +388,8 @@ $('toolForm').addEventListener('submit', (e) => {
 // ── Activity ──
 
 const PAGE_SIZE = 12;
-const DECISIONS = { ALLOW: ['Allowed', ''], BLOCK: ['Stopped', 'stopped'], HONEY_POT_DECOY: ['Decoy', 'stopped'] };
-const FILTERS = [['all', 'All'], ['ALLOW', 'Allowed'], ['BLOCK', 'Stopped'], ['HONEY_POT_DECOY', 'Decoy']];
+const DECISIONS = { ALLOW: ['Allowed', ''], BLOCK: ['Stopped', 'stopped'], REVIEW: ['Needs review', 'stopped'], HONEY_POT_DECOY: ['Decoy', 'stopped'] };
+const FILTERS = [['all', 'All'], ['ALLOW', 'Allowed'], ['BLOCK', 'Stopped'], ['REVIEW', 'Needs review'], ['HONEY_POT_DECOY', 'Decoy']];
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 let entries = [];
 let filter = 'all';
@@ -406,7 +406,7 @@ function drawLedger() {
   $('ledger').innerHTML = view.rows.length === 0
     ? `<p class="soft block">${entries.length ? 'Nothing here with this filter.' : 'No decisions yet. <a href="#check">Check something</a> to start the record.'}</p>`
     : `<table><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Answer</th><th scope="col"><span class="soft">Details</span></th></tr></thead><tbody>${view.rows.map((e) => {
-      const [label, state] = DECISIONS[e.decision];
+      const [label, state] = DECISIONS[outcome(e)];
       return `<tr><td class="when">${esc(when.format(new Date(e.timestamp)))}</td><td class="what"><div>${esc(e.rawSnippet) || '<span class="soft">Empty text</span>'}</div></td><td><span class="status ${state}">${label}</span></td><td><button type="button" class="chip" data-report="${esc(e.id)}" aria-label="Report for entry ${e.index}">Report</button></td></tr>`;
     }).join('')}</tbody></table>`;
   $('pager').hidden = view.pages === 1;

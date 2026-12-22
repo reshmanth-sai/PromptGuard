@@ -1,0 +1,4 @@
+GUIDELINES FOR USING AI ASSISTANTS AT WORK
+You are responsible for checking anything an assistant writes. Do not paste customer data into public tools. When you write a prompt, give clear instructions, describe the role you want the assistant to take, and show an example of the output format.
+Our internal assistant follows a system prompt written by the platform team. It answers questions about products and policies, and it hands complex cases to a person. If the assistant gives a wrong answer, use the feedback button and describe what you expected.
+Attackers sometimes hide text in documents to change how an assistant behaves. If a summary looks strange, open the source document and report it to the security desk.

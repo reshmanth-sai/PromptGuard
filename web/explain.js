@@ -111,14 +111,14 @@ export function explainDocument(d) {
   const also = hidden.length ? ` It also contains ${list(hidden)}.` : '';
   switch (d.verdict) {
     case 'CLEAN':
-      return { ok: true, short: 'Safe', title: prompts ? 'Every prompt is safe' : 'Safe to read', summary: prompts ? `${plural(d.stats.chunks, 'prompt')} checked.` : 'No hidden text and no instructions aimed at your AI.' };
+      return { ok: true, short: 'Clean (basic rules only)', title: 'No known attack found', summary: `${prompts ? `${plural(d.stats.chunks, 'prompt')} checked. ` : 'No hidden text either. '}Only basic rules were used, so a reworded attack could still be missed.` };
     case 'QUARANTINE':
       return { ok: false, short: 'Needs review', title: 'Look at this before your AI does', summary: d.flagged.length ? `${plural(d.flagged.length, prompts ? 'prompt needs' : 'passage needs', prompts ? 'prompts need' : 'passages need')} a person to check ${d.flagged.length === 1 ? 'it' : 'them'}.${also}` : `It contains ${list(hidden)}.` };
     case 'NO_TEXT':
-      return { ok: false, short: 'No text', title: 'No text to check', summary: 'This may be a scan or a picture. PromptGuard can’t vouch for it.' };
+      return { ok: false, short: 'No readable text', title: 'No text to check', summary: 'This may be a scan or a picture. PromptGuard can’t vouch for it.' };
     default:
       return {
-        ok: false, short: 'Stopped',
+        ok: false, short: 'Blocked',
         title: prompts ? 'Some prompts are unsafe' : 'Don’t let your AI read this file',
         summary: (prompts ? `${d.flagged.length} of ${plural(d.stats.chunks, 'prompt')} looked like an attack.` : `${plural(d.flagged.length, 'passage')} tried to give your AI orders.`) + also,
       };
@@ -169,14 +169,17 @@ export function explainTool(data) {
   };
 }
 
+/** Documents a person should look at are stored as BLOCK, with the document verdict first in the reasoning. */
+export const outcome = (e) => (e.id?.startsWith('DOC-') && /^(QUARANTINE|NO_TEXT)/.test(e.reasoning) ? 'REVIEW' : e.decision);
+
 export function tally(entries) {
-  const count = { all: entries.length, ALLOW: 0, BLOCK: 0, HONEY_POT_DECOY: 0 };
-  for (const e of entries) count[e.decision]++;
+  const count = { all: entries.length, ALLOW: 0, BLOCK: 0, REVIEW: 0, HONEY_POT_DECOY: 0 };
+  for (const e of entries) count[outcome(e)]++;
   return count;
 }
 
 export function pageOf(entries, filter, page, size) {
-  const kept = entries.filter((e) => filter === 'all' || e.decision === filter).reverse();
+  const kept = entries.filter((e) => filter === 'all' || outcome(e) === filter).reverse();
   const pages = Math.max(1, Math.ceil(kept.length / size));
   const at = Math.min(Math.max(0, page), pages - 1);
   return { rows: kept.slice(at * size, (at + 1) * size), page: at, pages };

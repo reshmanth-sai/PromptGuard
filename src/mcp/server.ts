@@ -125,7 +125,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'promptguard_scan_document',
-    description: 'Scans a local PDF, DOCX or text file for hidden and visible prompt injection before an agent reads it. Returns CLEAN, BLOCK, QUARANTINE or NO_TEXT.',
+    description: 'Scans a local PDF, DOCX or text file for hidden and visible prompt injection before an agent reads it. Returns CLEAN (no known attack phrase; reworded attacks can pass), BLOCK, QUARANTINE (a person should review it) or NO_TEXT.',
     inputSchema: {
       type: 'object',
       properties: {

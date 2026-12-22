@@ -129,6 +129,7 @@ form div > label:not(.option) { display: block; margin-bottom: 8px; }
 .bar { display: flex; gap: 4px; height: 64px; margin-bottom: 14px; }
 .bar div { border-radius: var(--control); background: var(--teal); }
 .bar .stopped { background: var(--stop); }
+.bar .review { background: var(--edge); }
 .bar .decoyed { background: var(--soft); }
 .keys { display: flex; flex-wrap: wrap; gap: 8px 32px; }
 .keys b { margin-right: 7px; font-size: 27px; font-weight: 600; font-variant-numeric: tabular-nums; }

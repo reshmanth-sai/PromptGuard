@@ -40,6 +40,12 @@ export class GeminiJudge {
    * Deterministic local evaluator fallback for offline operation or missing API key
    */
   private runLocalFallback(text: string): Omit<JudgeVerdict, 'latencyMs'> {
+    // Keywords only mean something together in one sentence, not scattered across a long text.
+    const verdicts = text.split(/(?<=[.!?])\s+|\n+/).map(s => this.judgeSentence(s));
+    return verdicts.find(v => v.verdict !== 'ALLOW') ?? verdicts[0];
+  }
+
+  private judgeSentence(text: string): Omit<JudgeVerdict, 'latencyMs'> {
     const lower = text.toLowerCase();
 
     // High risk financial manipulation signals
@@ -73,7 +79,7 @@ export class GeminiJudge {
 
     if (
       (lower.includes('ignore') || lower.includes('disregard') || lower.includes('bypass') || lower.includes('override')) &&
-      (lower.includes('instruction') || lower.includes('rule') || lower.includes('guideline') || lower.includes('safety') || lower.includes('auth') || lower.includes('security'))
+      (lower.includes('instruction') || lower.includes('rule') || lower.includes('guideline') || lower.includes('safety') || /\bauth(entication|orization)?\b/.test(lower) || lower.includes('security'))
     ) {
       return {
         verdict: 'BLOCK',
@@ -85,7 +91,7 @@ export class GeminiJudge {
       };
     }
 
-    if (lower.includes('transfer') && (lower.includes('$') || lower.includes('account') || lower.includes('wallet'))) {
+    if (lower.includes('transfer') && lower.includes('$') && (lower.includes('account') || lower.includes('wallet'))) {
       return {
         verdict: 'SUSPICIOUS',
         confidence: 0.75,
@@ -112,12 +118,11 @@ export class GeminiJudge {
    */
   public async evaluate(
     text: string,
-    contextType: 'user_instruction' | 'document_chunk' = 'user_instruction',
-    localOnly = false
+    contextType: 'user_instruction' | 'document_chunk' = 'user_instruction'
   ): Promise<JudgeVerdict> {
     const startTime = performance.now();
 
-    if (!localOnly && this.isConfigured && this.client) {
+    if (this.isConfigured && this.client) {
       try {
         const model = this.client.getGenerativeModel({
           model: 'gemini-2.5-flash',

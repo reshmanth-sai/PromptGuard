@@ -94,7 +94,10 @@ test('document verdicts read plainly', () => {
 
 test('the ledger pages newest first and filters', () => {
   const entries = Array.from({ length: 30 }, (_, i) => ({ index: i, decision: i % 3 ? 'BLOCK' : 'ALLOW' }));
-  assert.deepEqual(web.tally(entries), { all: 30, ALLOW: 10, BLOCK: 20, HONEY_POT_DECOY: 0 });
+  assert.deepEqual(web.tally(entries), { all: 30, ALLOW: 10, BLOCK: 20, REVIEW: 0, HONEY_POT_DECOY: 0 });
+  const review = { id: 'DOC-1', decision: 'BLOCK', reasoning: 'QUARANTINE · hidden 1' };
+  assert.equal(web.tally([review]).REVIEW, 1);
+  assert.equal(web.pageOf([review], 'BLOCK', 0, 12).rows.length, 0);
   const first = web.pageOf(entries, 'all', 0, 12);
   assert.equal(first.rows[0].index, 29);
   assert.equal(first.pages, 3);
