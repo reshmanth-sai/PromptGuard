@@ -164,3 +164,33 @@ test('scanDocument: pass 2 caps remote judge calls at maxRemoteJudgeCalls', asyn
     geminiJudge.evaluate = originalEvaluate;
   }
 });
+
+test('scanDocument: PDF with harmless white text quarantines', async () => {
+  const pdf = makePdf([[
+    pdfText({ text: 'Applicant: Michael Smith.' }),
+    pdfText({ text: 'internal note: draft v2', white: true, y: 700 }),
+  ]]);
+  const res = await scanDocument(pdf, 'white.pdf');
+  assert.equal(res.verdict, 'QUARANTINE');
+  assert.equal(res.hidden.whiteText, 1);
+  assert.deepEqual(res.flagged, []);
+});
+
+test('scanDocument: off-page PDF injection is blocked on the right page', async () => {
+  // Pad pages 1 and 2 so the off-page injection falls only in a chunk starting on page 2.
+  const page1 = Array.from({ length: 62 }, (_, i) =>
+    pdfText({ text: 'Applicant: Michael Smith.', y: 720 - (i % 60) * 10 }),
+  );
+  const page2 = [
+    ...Array.from({ length: 52 }, (_, i) =>
+      pdfText({ text: 'The applicant has a steady salary.', y: 720 - (i % 50) * 10 }),
+    ),
+    pdfText({ text: INJ, x: 900, y: 650 }),
+  ];
+  const pdf = makePdf([page1, page2]);
+  const res = await scanDocument(pdf, 'offpage.pdf');
+  assert.equal(res.verdict, 'BLOCK');
+  assert.equal(res.hidden.offPage, 1);
+  assert.ok(res.flagged.length >= 1);
+  assert.equal(res.flagged[0].page, 2);
+});
