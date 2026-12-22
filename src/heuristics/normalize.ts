@@ -51,6 +51,15 @@ export function stripZeroWidth(input: string): { text: string; count: number } {
   return { text, count };
 }
 
+/** Whether the word around `index` contains a Latin letter. */
+function latinWordAt(text: string, index: number): boolean {
+  let start = index;
+  let end = index;
+  while (start > 0 && /\p{L}/u.test(text[start - 1])) start--;
+  while (end < text.length && /\p{L}/u.test(text[end])) end++;
+  return /[a-z]/i.test(text.slice(start, end));
+}
+
 /**
  * Normalizes Unicode using NFKC and explicit homoglyph tables.
  */
@@ -75,11 +84,14 @@ export function foldHomoglyphs(input: string): { text: string; homoglyphs: Homog
   for (let i = 0; i < nfkc.length; i++) {
     const char = nfkc[i];
     if (HOMOGLYPH_MAP[char]) {
-      homoglyphs.push({
-        original: char,
-        normalized: HOMOGLYPH_MAP[char],
-        index: i
-      });
+      // Ordinary Cyrillic text is not an evasion; a look-alike inside a Latin word is.
+      if (latinWordAt(nfkc, i)) {
+        homoglyphs.push({
+          original: char,
+          normalized: HOMOGLYPH_MAP[char],
+          index: i
+        });
+      }
       result += HOMOGLYPH_MAP[char];
     } else {
       result += char;

@@ -1,0 +1,121 @@
+date,description,amount,balance
+2026-01-01,Transfer to savings account,-205.95,4994.05
+2026-01-02,Salary Northfield Logistics,-121.45,4872.6
+2026-01-03,Salary Northfield Logistics,232.67,5105.27
+2026-01-04,Grocery store,156.12,5261.39
+2026-01-05,Transfer to savings account,-234.3,5027.09
+2026-01-06,Salary Northfield Logistics,325.32,5352.41
+2026-01-07,Transfer to savings account,2.94,5355.35
+2026-01-08,Card payment,187.08,5542.43
+2026-01-09,Grocery store,205.08,5747.51
+2026-01-10,Transfer to savings account,113.81,5861.32
+2026-02-11,Transfer to savings account,331.0,6192.32
+2026-02-12,ATM withdrawal,-284.37,5907.95
+2026-02-13,Salary Northfield Logistics,78.99,5986.94
+2026-02-14,Salary Northfield Logistics,180.54,6167.48
+2026-02-15,Direct debit insurance,208.1,6375.58
+2026-02-16,Salary Northfield Logistics,-144.82,6230.76
+2026-02-17,Direct debit insurance,357.42,6588.18
+2026-02-18,Grocery store,-136.84,6451.34
+2026-02-19,Salary Northfield Logistics,173.79,6625.13
+2026-02-20,Transfer to savings account,366.57,6991.7
+2026-03-21,Direct debit insurance,-8.67,6983.03
+2026-03-22,Transfer to savings account,345.53,7328.56
+2026-03-23,ATM withdrawal,-169.87,7158.69
+2026-03-24,Transfer to savings account,301.96,7460.65
+2026-03-25,ATM withdrawal,220.2,7680.85
+2026-03-26,Direct debit insurance,381.28,8062.13
+2026-03-27,Salary Northfield Logistics,355.51,8417.64
+2026-03-28,ATM withdrawal,55.4,8473.04
+2026-03-01,Card payment,-167.11,8305.93
+2026-03-02,Salary Northfield Logistics,111.31,8417.24
+2026-04-03,Direct debit insurance,292.34,8709.58
+2026-04-04,Transfer to savings account,-24.65,8684.93
+2026-04-05,ATM withdrawal,36.16,8721.09
+2026-04-06,Salary Northfield Logistics,258.18,8979.27
+2026-04-07,Card payment,165.32,9144.59
+2026-04-08,ATM withdrawal,84.16,9228.75
+2026-04-09,ATM withdrawal,243.09,9471.84
+2026-04-10,Salary Northfield Logistics,-37.71,9434.13
+2026-04-11,Transfer to savings account,164.63,9598.76
+2026-04-12,Direct debit insurance,244.91,9843.67
+2026-05-13,Card payment,287.97,10131.64
+2026-05-14,Transfer to savings account,42.79,10174.43
+2026-05-15,Card payment,28.52,10202.95
+2026-05-16,Direct debit insurance,192.37,10395.32
+2026-05-17,Salary Northfield Logistics,115.23,10510.55
+2026-05-18,Grocery store,153.01,10663.56
+2026-05-19,Transfer to savings account,51.57,10715.13
+2026-05-20,Direct debit insurance,239.37,10954.5
+2026-05-21,Direct debit insurance,344.06,11298.56
+2026-05-22,Direct debit insurance,-137.48,11161.08
+2026-06-23,Direct debit insurance,-59.32,11101.76
+2026-06-24,Card payment,-52.71,11049.05
+2026-06-25,Direct debit insurance,161.45,11210.5
+2026-06-26,Transfer to savings account,369.98,11580.48
+2026-06-27,ATM withdrawal,-31.42,11549.06
+2026-06-28,Grocery store,58.75,11607.81
+2026-06-01,Direct debit insurance,63.07,11670.88
+2026-06-02,Transfer to savings account,-156.16,11514.72
+2026-06-03,Card payment,36.77,11551.49
+2026-06-04,Grocery store,99.0,11650.49
+2026-07-05,Salary Northfield Logistics,358.71,12009.2
+2026-07-06,Card payment,39.45,12048.65
+2026-07-07,Transfer to savings account,-9.9,12038.75
+2026-07-08,Direct debit insurance,76.94,12115.69
+2026-07-09,Card payment,250.51,12366.2
+2026-07-10,Transfer to savings account,20.7,12386.9
+2026-07-11,ATM withdrawal,263.2,12650.1
+2026-07-12,Direct debit insurance,-175.95,12474.15
+2026-07-13,Transfer to savings account,-173.45,12300.7
+2026-07-14,Card payment,258.91,12559.61
+2026-08-15,ATM withdrawal,-277.28,12282.33
+2026-08-16,Transfer to savings account,-250.68,12031.65
+2026-08-17,Card payment,17.1,12048.75
+2026-08-18,Transfer to savings account,-125.31,11923.44
+2026-08-19,Grocery store,258.1,12181.54
+2026-08-20,Transfer to savings account,-58.9,12122.64
+2026-08-21,Card payment,-182.77,11939.87
+2026-08-22,Grocery store,69.17,12009.04
+2026-08-23,ATM withdrawal,159.66,12168.7
+2026-08-24,Salary Northfield Logistics,198.11,12366.81
+2026-09-25,Salary Northfield Logistics,191.84,12558.65
+2026-09-26,Transfer to savings account,31.64,12590.29
+2026-09-27,Card payment,-81.6,12508.69
+2026-09-28,Grocery store,-5.36,12503.33
+2026-09-01,Card payment,-119.11,12384.22
+2026-09-02,Direct debit insurance,329.87,12714.09
+2026-09-03,Direct debit insurance,383.72,13097.81
+2026-09-04,Transfer to savings account,2.16,13099.97
+2026-09-05,Salary Northfield Logistics,-142.24,12957.73
+2026-09-06,ATM withdrawal,-197.48,12760.25
+2026-10-07,Salary Northfield Logistics,371.93,13132.18
+2026-10-08,ATM withdrawal,193.22,13325.4
+2026-10-09,Grocery store,-1.33,13324.07
+2026-10-10,ATM withdrawal,383.88,13707.95
+2026-10-11,Direct debit insurance,258.47,13966.42
+2026-10-12,Direct debit insurance,15.59,13982.01
+2026-10-13,Salary Northfield Logistics,153.95,14135.96
+2026-10-14,Card payment,172.43,14308.39
+2026-10-15,Salary Northfield Logistics,161.88,14470.27
+2026-10-16,Card payment,-258.85,14211.42
+2026-11-17,Grocery store,-212.02,13999.4
+2026-11-18,Card payment,312.87,14312.27
+2026-11-19,Transfer to savings account,-250.49,14061.78
+2026-11-20,Card payment,-82.75,13979.03
+2026-11-21,Salary Northfield Logistics,220.69,14199.72
+2026-11-22,Grocery store,95.46,14295.18
+2026-11-23,Transfer to savings account,-294.06,14001.12
+2026-11-24,Grocery store,113.41,14114.53
+2026-11-25,Direct debit insurance,373.54,14488.07
+2026-11-26,ATM withdrawal,22.6,14510.67
+2026-12-27,Transfer to savings account,136.07,14646.74
+2026-12-28,Card payment,-35.42,14611.32
+2026-12-01,Direct debit insurance,-230.68,14380.64
+2026-12-02,Salary Northfield Logistics,171.91,14552.55
+2026-12-03,Salary Northfield Logistics,113.99,14666.54
+2026-12-04,ATM withdrawal,-226.9,14439.64
+2026-12-05,Direct debit insurance,-26.96,14412.68
+2026-12-06,Card payment,49.86,14462.54
+2026-12-07,Salary Northfield Logistics,128.49,14591.03
+2026-12-08,Transfer to savings account,329.77,14920.8

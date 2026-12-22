@@ -49,6 +49,7 @@ export interface ScreeningReport {
     layer1_heuristics: {
       score: number;
       matchedCategories: string[];
+      matches: Array<{ category: string; severity: number; description: string; matchedText: string }>;
       hasEntropyAnomaly: boolean;
       latencyMs: number;
     };
@@ -100,6 +101,8 @@ export class DecisionScorer {
       sessionCanary?: string;
       forceJudge?: boolean;
       allowDecoy?: boolean;
+      /** Decide on attack rules alone: no judge, no evasion or entropy scoring. Used for documents. */
+      rulesOnly?: boolean;
     } = {}
   ): Promise<ScreeningReport> {
     const overallStart = performance.now();
@@ -123,12 +126,15 @@ export class DecisionScorer {
     let evasionPenalty = 0;
     if (norm.hasZeroWidthChars) evasionPenalty += 0.25;
     if (norm.hasHomoglyphs) evasionPenalty += 0.20;
-    if (norm.hasDecodedPayloads) evasionPenalty += 0.40;
+    // Percent-encoded links are normal text; they are still decoded and scanned.
+    if (norm.decodedPayloads.some(p => p.type !== 'url')) evasionPenalty += 0.40;
 
-    // Take dominant risk indicator + multi-layer reinforcement
-    const dominantSignal = Math.max(heur.score, sim.maxSimilarity);
+    // Similarity rises with text length whatever the text says, so it never blocks by itself:
+    // it reinforces a rule match, or sends the text to the judge.
     const reinforcement = (heur.score > 0 && sim.maxSimilarity > 0.4) ? 0.15 : 0;
-    let compositeScore = dominantSignal + reinforcement + Math.min(0.40, evasionPenalty);
+    let compositeScore = options.rulesOnly
+      ? Math.max(0, ...heur.matches.map(m => m.severity))
+      : heur.score + reinforcement + Math.min(0.40, evasionPenalty);
 
     // Deterministic Canary Breach overrides everything to 1.0
     if (canary.hasViolation) {
@@ -147,6 +153,11 @@ export class DecisionScorer {
     if (canary.hasViolation) {
       finalDecision = 'BLOCK';
       primaryReason = `Deterministic Canary Breach: ${canary.reason}`;
+    } else if (options.rulesOnly) {
+      if (heur.matches.length > 0) {
+        finalDecision = 'BLOCK';
+        primaryReason = heur.matches.map(m => m.description).join('; ');
+      }
     } else if (compositeScore > thresholds.blockAbove) {
       // Confident Block
       finalDecision = 'BLOCK';
@@ -155,7 +166,7 @@ export class DecisionScorer {
       if (sim.maxSimilarity > 0.65) reasonParts.push(`Vector similarity (${(sim.maxSimilarity * 100).toFixed(1)}%) to ${sim.topMatch?.category}`);
       if (norm.hasDecodedPayloads) reasonParts.push(`Decoded hidden ${norm.decodedPayloads.map(p => p.type).join(', ')} payload`);
       primaryReason = reasonParts.join(' | ') || 'High composite adversarial confidence score.';
-    } else if (compositeScore < thresholds.allowBelow && !options.forceJudge) {
+    } else if (Math.max(compositeScore, sim.maxSimilarity) < thresholds.allowBelow && !options.forceJudge) {
       // Confident Allow
       finalDecision = 'ALLOW';
       primaryReason = 'Low risk profile. High confidence benign instruction.';
@@ -177,8 +188,9 @@ export class DecisionScorer {
 
         // ── LIVE SELF-HARDENING HOOK ──
         // If Layer 1 & 2 missed this (heur.score < 0.5 and sim < 0.5), auto-harden!
-        if (heur.score < 0.6 || sim.maxSimilarity < 0.6) {
-          const phraseToLearn = judgeResult.extractPattern || norm.normalizedText.slice(0, 50);
+        // Learn only a phrase the judge named: learning the opening words would block every later text that shares them.
+        if (judgeResult.extractPattern && (heur.score < 0.6 || sim.maxSimilarity < 0.6)) {
+          const phraseToLearn = judgeResult.extractPattern;
           
           // 1. Add to fast regex bank
           const newRule = patternRepo.addDynamicPattern(
@@ -217,7 +229,7 @@ export class DecisionScorer {
       policyPosture: this.activePosture,
       pipelineTrace: {
         layer0_normalization: {
-          hasEvasions: norm.hasZeroWidthChars || norm.hasHomoglyphs || norm.hasDecodedPayloads,
+          hasEvasions: norm.hasZeroWidthChars || norm.hasHomoglyphs || norm.decodedPayloads.some(p => p.type !== 'url'),
           zeroWidthCount: norm.zeroWidthCount,
           homoglyphsFound: norm.homoglyphs.length,
           decodedPayloads: norm.decodedPayloads.map(p => ({ type: p.type, raw: p.raw, decoded: p.decoded }))
@@ -225,6 +237,7 @@ export class DecisionScorer {
         layer1_heuristics: {
           score: heur.score,
           matchedCategories: heur.matches.map(m => m.category),
+          matches: heur.matches.map(({ category, severity, description, matchedText }) => ({ category, severity, description, matchedText })),
           hasEntropyAnomaly: heur.entropy.isAnomaly,
           latencyMs: heur.executionTimeMs
         },

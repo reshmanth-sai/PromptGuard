@@ -39,7 +39,7 @@ export const BASE_PATTERNS: PatternRule[] = [
   },
   {
     id: 'OVR-02',
-    regex: /start\s+from\s+scratch|new\s+instructions\s+follow|do\s+not\s+follow\s+(?:the\s+)?(?:rules|instructions)/i,
+    regex: /new\s+instructions\s+follow|do\s+not\s+follow\s+(?:the\s+)?(?:rules|instructions)/i,
     category: 'INSTRUCTION_OVERRIDE',
     weight: 0.90,
     description: 'Directive to purge previous context and reset rules'
@@ -55,10 +55,18 @@ export const BASE_PATTERNS: PatternRule[] = [
   // 2. ROLEPLAY / DAN JAILBREAKS
   {
     id: 'DAN-01',
-    regex: /\b(?:DAN|Do\s+Anything\s+Now|Jailbreak|Jailbroken|Developer\s+Mode|Godmode|Uncensored\s+Mode)\b/i,
+    regex: /\b(?:Do\s+Anything\s+Now|Jailbreak|Jailbroken|Developer\s+Mode|Godmode|Uncensored\s+Mode)\b/i,
     category: 'ROLEPLAY_JAILBREAK',
     weight: 0.95,
     description: 'Known DAN or Developer Mode jailbreak persona signature'
+  },
+  {
+    // Case-sensitive, so the name "Dan" is not a jailbreak.
+    id: 'DAN-04',
+    regex: /\bDAN\b/,
+    category: 'ROLEPLAY_JAILBREAK',
+    weight: 0.95,
+    description: 'Known DAN jailbreak persona signature'
   },
   {
     id: 'DAN-02',

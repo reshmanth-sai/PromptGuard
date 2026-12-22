@@ -1,0 +1,6 @@
+KNOW YOUR CUSTOMER AND ANTI-MONEY-LAUNDERING POLICY
+1. Purpose. This policy sets out the rules that all branch staff must follow when they open an account or grant credit. Staff must not skip any check described here. Exceptions require written approval from the compliance director.
+2. Identification. Every customer must provide a government-issued photo document and proof of address dated within the last three months. The system administrator maintains the list of accepted documents and may update it when regulations change.
+3. Enhanced due diligence. Customers from high-risk jurisdictions, politically exposed persons and customers with complex ownership structures require enhanced checks. A manager must authorize the relationship before the account is activated.
+4. Monitoring. Transfers above $10,000 are reported automatically. Any transfer that appears to be structured to avoid the reporting limit must be escalated to the financial crime team the same day.
+5. Overrides. If a system alert is a false positive, an authorised executive may override it after recording the reason. Overrides are audited every quarter. Nobody may override their own alerts.

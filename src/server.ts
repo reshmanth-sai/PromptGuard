@@ -4,8 +4,9 @@
  * hash-chain ledger inspection, policy controls, and serves the demo UI.
  */
 
-import express, { Request, Response } from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -18,6 +19,8 @@ import { mockGmailAgent } from './mock-gmail/gmail-agent.js';
 import { auditLedger } from './ledger/chain.js';
 import { generateForensicReport } from './ledger/forensic-report.js';
 import { generateHoneyAgentDecoy } from './honey-agent/decoy.js';
+import { LIMITS, ScanError } from './documents/extract.js';
+import { recordDocumentInLedger, scanDocument } from './documents/scan.js';
 
 dotenv.config();
 
@@ -30,11 +33,32 @@ const ADMIN_API_KEY = process.env.ADMIN_API_KEY;
 const isProduction = process.env.NODE_ENV === 'production';
 const ALLOW_DEMO_ENDPOINTS = process.env.ALLOW_DEMO_ENDPOINTS !== 'false';
 
-app.use(cors());
+const corsOrigins = process.env.CORS_ORIGINS
+  ?.split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use(cors(corsOrigins?.length ? { origin: corsOrigins } : undefined));
 app.use(express.json());
 
 // Serve static web UI
 app.use(express.static(path.resolve(__dirname, '../web')));
+
+/**
+ * Constant-time comparison of a candidate key against the expected admin key.
+ */
+export function keyMatches(provided: string | undefined, expected: string): boolean {
+  if (provided === undefined) {
+    return false;
+  }
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  // timingSafeEqual throws on unequal buffer lengths.
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
 
 /**
  * Access Control Middleware for Administrative Endpoints
@@ -46,7 +70,7 @@ function requireAdminAuth(req: Request, res: Response, next: () => void) {
     (req.headers.authorization ? req.headers.authorization.replace(/^Bearer\s+/i, '') : undefined);
 
   if (ADMIN_API_KEY) {
-    if (!providedKey || providedKey !== ADMIN_API_KEY) {
+    if (!providedKey || !keyMatches(providedKey, ADMIN_API_KEY)) {
       res.status(401).json({
         error: 'UNAUTHORIZED',
         message: 'This administrative operation requires a valid admin key via X-Admin-Key or Authorization header.'
@@ -119,6 +143,52 @@ app.post('/screen', async (req: Request, res: Response) => {
     res.status(500).json({ error: err?.message || 'Internal screening error' });
   }
 });
+
+/**
+ * POST /documents/scan — Document Upload Screening Gateway
+ */
+app.post(
+  '/documents/scan',
+  requireAdminAuth,
+  express.raw({ type: () => true, limit: LIMITS.maxBytes }),
+  async (req: Request, res: Response) => {
+    try {
+      if (!Buffer.isBuffer(req.body)) {
+        res.status(400).json({
+          error: 'BAD_CONTENT_TYPE',
+          message: 'Send the file as application/octet-stream.',
+        });
+        return;
+      }
+      if (req.body.length === 0) {
+        res.status(400).json({
+          error: 'EMPTY_FILE',
+          message: 'Uploaded file is empty.',
+        });
+        return;
+      }
+
+      const result = await scanDocument(
+        req.body,
+        req.get('x-filename'),
+        req.get('x-upload-kind') === 'prompts' ? 'prompts' : 'document',
+      );
+      const ledgerEntry = recordDocumentInLedger(result);
+      res.json({ ...result, ledgerEntry });
+    } catch (err: unknown) {
+      if (err instanceof ScanError) {
+        res.status(err.status).json({ error: err.code, message: err.message });
+        return;
+      }
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('Error scanning document:', message);
+      res.status(500).json({
+        error: 'SCAN_FAILED',
+        message: 'Document screening failed.',
+      });
+    }
+  },
+);
 
 /**
  * POST /gmail/read-inbox — Ingress Screening on Tool Outputs (Email Ingestion)
@@ -358,6 +428,17 @@ app.get('/policy', (req: Request, res: Response) => {
   res.json({ posture: decisionScorer.getPosture() });
 });
 
+app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+  if (err?.type === 'entity.too.large') {
+    res.status(413).json({
+      error: 'FILE_TOO_LARGE',
+      message: 'Request body too large.',
+    });
+    return;
+  }
+  next(err);
+});
+
 // Start Server with automatic port fallback if port is in use
 function startServer(port: number, attemptsLeft = 10) {
   const server = app.listen(port, () => {
@@ -378,5 +459,7 @@ function startServer(port: number, attemptsLeft = 10) {
   });
 }
 
-startServer(Number(PORT));
+export { app };
+
+if (process.env.PROMPTGUARD_NO_LISTEN !== '1') startServer(Number(PORT));
 

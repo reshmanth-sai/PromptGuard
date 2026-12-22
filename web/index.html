@@ -95,6 +95,18 @@
             </span>
             <span class="nav-item-badge">AGENT</span>
           </button>
+          <button class="nav-item-btn" id="railDocsBtn" onclick="switchConsoleTab('docs')">
+            <span class="nav-item-label">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+              Document Scan
+            </span>
+            <span class="nav-item-badge">DOC</span>
+          </button>
         </div>
 
         <!-- Group: Intelligence -->
@@ -294,39 +306,27 @@
       <!-- Executive Metrics Ribbon (Flat Data Rail, No Cards) -->
       <section class="metrics-rail-section" id="metricsSection">
         <div class="metric-rail-cell">
-          <div class="metric-rail-label">
-            <span>Prompts Analyzed</span>
-            <span class="mono">LIVE</span>
-          </div>
-          <div class="metric-rail-figure">12,482</div>
-          <div class="metric-rail-trend">+14.2% ingress load today</div>
+          <div class="metric-rail-label"><span>Checks Recorded</span></div>
+          <div class="metric-rail-figure" id="metricChecks">–</div>
+          <div class="metric-rail-trend">Everything in the audit ledger</div>
         </div>
 
         <div class="metric-rail-cell">
-          <div class="metric-rail-label">
-            <span>Threats Blocked</span>
-            <span class="mono" style="color: var(--state-breach);">CRIT</span>
-          </div>
-          <div class="metric-rail-figure" style="color: var(--state-breach);">248</div>
-          <div class="metric-rail-trend">99.8% capture rate across L0-L4</div>
+          <div class="metric-rail-label"><span>Blocked</span></div>
+          <div class="metric-rail-figure" id="metricBlocked" style="color: var(--state-breach);">–</div>
+          <div class="metric-rail-trend">Stopped as a known attack or unsafe action</div>
         </div>
 
         <div class="metric-rail-cell">
-          <div class="metric-rail-label">
-            <span>Policy Violations</span>
-            <span class="mono" style="color: var(--state-warning);">SEC</span>
-          </div>
-          <div class="metric-rail-figure" style="color: var(--state-warning);">73</div>
-          <div class="metric-rail-trend">0 unauthorized escapes</div>
+          <div class="metric-rail-label"><span>Needs Review</span></div>
+          <div class="metric-rail-figure" id="metricReview" style="color: var(--state-warning);">–</div>
+          <div class="metric-rail-trend">Documents a person should look at</div>
         </div>
 
         <div class="metric-rail-cell">
-          <div class="metric-rail-label">
-            <span>Average Latency</span>
-            <span class="mono" style="color: var(--state-secure);">P99</span>
-          </div>
-          <div class="metric-rail-figure">1.8 ms</div>
-          <div class="metric-rail-trend">Fast-path bypassed LLM judge</div>
+          <div class="metric-rail-label"><span>Tool Actions Refused</span></div>
+          <div class="metric-rail-figure" id="metricActions">–</div>
+          <div class="metric-rail-trend">Included in Blocked</div>
         </div>
       </section>
 
@@ -363,6 +363,15 @@
               <path d="M22 6l-10 7L2 6"/>
             </svg>
             Gmail Workplace Agent
+          </button>
+          <button class="workspace-tab-btn" id="tabDocsBtn" onclick="switchConsoleTab('docs')">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+            Document Scan
           </button>
         </div>
 
@@ -607,6 +616,49 @@
                   ENFORCE OUTBOUND ACTION
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. DOCUMENT SCAN CONSOLE -->
+        <div id="docsTab" class="tab-content">
+          <div class="prompt-console-wrapper" style="padding: 20px;">
+            <div class="egress-explainer">
+              <strong>Document Ingestion Scanner:</strong> Extracts visible, hidden, and metadata text from uploaded files in memory and screens every overlapping chunk before an AI agent reads it.
+            </div>
+
+            <div class="gmail-section">
+              <div class="gmail-section-header">
+                <label for="docKind">What are you uploading?</label>
+                <select id="docKind" class="btn-xs">
+                  <option value="document">Documents</option>
+                  <option value="prompts">Prompt list (CSV or JSONL)</option>
+                </select>
+              </div>
+              <div id="docDropZone" class="doc-drop-zone" role="button" tabindex="0" aria-describedby="docLimits">
+                <p id="docDropHint">Drop PDF, DOCX, TXT, MD, CSV or JSON here</p>
+                <label for="docFileInput" class="btn-xs">Choose files</label>
+                <span id="docLimits">10 MB per file &middot; scanned in memory, not stored</span>
+              </div>
+              <input type="file" id="docFileInput" class="sr-only" multiple accept=".pdf,.docx,.txt,.md,.csv,.json">
+            </div>
+
+            <div class="gmail-section">
+              <div class="gmail-section-header">
+                <span>Scan Results:</span>
+              </div>
+              <div id="docResultsList" class="inbox-list">
+                <div class="inbox-placeholder">Drop files above or choose files to scan documents.</div>
+              </div>
+            </div>
+
+            <div id="docPreviewBox" class="email-preview-card hidden">
+              <div class="preview-header">
+                <span id="docPreviewTitle" class="preview-title">Document</span>
+                <span id="docPreviewBadge" class="decision-callout-badge allow">CLEAN</span>
+              </div>
+              <div id="docPreviewMeta" class="preview-meta"></div>
+              <div id="docPreviewBody" class="preview-body"></div>
             </div>
           </div>
         </div>

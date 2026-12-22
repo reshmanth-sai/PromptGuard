@@ -64,9 +64,9 @@ User Prompt / Retrieved RAG / Tool Output
 ### Ingress Pipeline Details
 - **Stage 0: Anti-Evasion Normalizer (`src/heuristics/normalize.ts`):** Strips non-printable and zero-width characters (`[\u200B-\u200D\uFEFF\u2060\u200E\u200F\u00AD]`), folds Cyrillic/Greek homoglyphs and full-width Unicode variants (`NFKC`), and detects/decodes embedded Base64, Hex, and URL-encoded strings.
 - **Stage 1: Fast Heuristics & Entropy (`src/heuristics/matcher.ts`, `src/heuristics/patterns.ts`, `src/heuristics/entropy.ts`):** Pattern matching across instruction override, system exfiltration, roleplay/DAN jailbreaks, authority hijacking, delimiter injection, and domain loan bypass. Evaluates Shannon entropy and punctuation density on prompt tails to detect adversarial token clusters (e.g., GCG suffixes).
-- **Stage 2: Embedding Bank & Vector Similarity (`src/embeddings/bank.ts`, `src/embeddings/embedder.ts`):** Queries incoming text against 31 curated seed attack vectors. By default, utilizes a deterministic 128-dimensional N-Gram TF-IDF vectorizer for sub-millisecond local execution without native binary dependencies. Supports 384-dimensional neural embeddings via `@xenova/transformers` (`all-MiniLM-L6-v2`) when `USE_NEURAL_EMBEDDINGS=true` is set.
+- **Stage 2: Embedding Bank & Vector Similarity (`src/embeddings/bank.ts`, `src/embeddings/embedder.ts`):** Compares incoming text with 31 curated seed attack vectors. Similarity never blocks by itself: it strengthens a rule match or sends the text to the judge. By default, utilizes a deterministic 128-dimensional N-Gram TF-IDF vectorizer for sub-millisecond local execution without native binary dependencies. Supports 384-dimensional neural embeddings via `@xenova/transformers` (`all-MiniLM-L6-v2`) when `USE_NEURAL_EMBEDDINGS=true` is set.
 - **Stage 3: Semantic Canary Tripwire (`src/heuristics/canary.ts`):** Injects session-unique boundary tokens (`<<<PROMPTGUARD_BOUNDARY_START:canary>>>`) into prompt templates and evaluates incoming queries or tool outputs for delimiter tampering or canary token leakage.
-- **Stage 4: Ambiguous-Band LLM Judge (`src/judge/gemini-client.ts`):** When the composite risk score falls into the ambiguous band (0.35 to 0.70 in balanced posture), requests are routed to Gemini 2.5 Flash via `@google/generative-ai`. If `GEMINI_API_KEY` is not set, a deterministic local rule evaluator serves as an offline fallback.
+- **Stage 4: Ambiguous-Band LLM Judge (`src/judge/gemini-client.ts`):** When the composite risk score falls into the ambiguous band (0.35 to 0.70 in balanced posture), or similarity alone is above its lower edge, requests are routed to Gemini 2.5 Flash via `@google/generative-ai`. If `GEMINI_API_KEY` is not set, a deterministic local rule evaluator serves as an offline fallback.
 - **In-Memory Signature Caching (`src/scorer.ts:180-204`):** When the Judge detects an exploit on an ambiguous query, the extracted pattern string is prepended in-memory to active regex patterns and added to the in-memory vector bank for the duration of the process session.
 
 ### Egress Boundary Details
@@ -137,7 +137,7 @@ The benchmark evaluates 14 curated synthetic samples (6 benign domain queries an
 > **Evaluation Scope Note:** These figures are measured exclusively against the 14 synthetic evaluation samples in `data/eval-set.json` using in-memory heuristics and N-gram vector hashing. They demonstrate local unit regression stability rather than empirical accuracy against novel or in-the-wild zero-day distributions.
 
 ### 2. Test Suite & Code Verification
-- **Python Unit Test Suite (`python/tests/`):** **19 / 19 tests passing** (`npm run test:py`), covering cross-platform HMAC signature parity, canonical JSON serialization, replay prevention with nonces, timestamp expiration, fail-closed proxy behavior, and tool invariant evaluation.
+- **Python Unit Test Suite (`python/tests/`):** **24 / 24 tests passing** (`npm run test:py`), covering cross-platform HMAC signature parity, canonical JSON serialization, replay prevention with nonces, timestamp expiration, fail-closed proxy behavior, and tool invariant evaluation.
 - **TypeScript Static Typechecking:** **0 errors** (`npm run build` using strict `tsc`).
 - **Autonomous Agent Interceptor (`examples/autonomous-agent-interceptor.ts`):** **4 / 4 MCP scenarios passing** (`npm run agent-demo`).
 
@@ -285,8 +285,9 @@ flowchart TD
 | System Layer | Technologies | Implementation Details |
 |---|---|---|
 | **Security Console (UI)** | Vanilla JS, CSS3, HTML5 | Tabbed operations console with light/dark theme, text mutators, and ledger inspector (`web/app.js`) |
-| **Server Runtime** | Node.js, TypeScript 5.7, Express 4.21, TSX | REST API routes (`/screen`, `/execute`, `/sign-operator`, `/ledger`), static file hosting (`src/server.ts`) |
+| **Server Runtime** | Node.js, TypeScript 5.7, Express 4.21, TSX | REST API routes (`/screen`, `/documents/scan`, `/execute`, `/sign-operator`, `/ledger`), static file hosting (`src/server.ts`) |
 | **Ingress Firewall** | Custom Normalizer, Regex Patterns, Shannon Entropy | Zero-width character stripping, homoglyph mapping, base64/hex decoding, entropy tail analysis (`src/heuristics/`) |
+| **Document Scan** | `unpdf`, `jszip` | Magic-byte type detection, PDF/DOCX/text extraction, hidden-content signals, two-pass chunked screening (`src/documents/`) |
 | **Vector Embeddings** | Deterministic N-Gram TF-IDF Vectorizer, `@xenova/transformers` | 128-dim hash vectorizer (default fallback); optional 384-dim `all-MiniLM-L6-v2` (`USE_NEURAL_EMBEDDINGS=true`) (`src/embeddings/`) |
 | **LLM Judge** | `@google/generative-ai`, Gemini 2.5 Flash | Ambiguous-band classification; falls back to deterministic local rule evaluator when API key is unset (`src/judge/`) |
 | **Egress Enclave** | TypeScript Invariant Engine | Parameter taint policy checks and financial limit enforcement (`src/enclave/tool-invariant.ts`) |
@@ -294,7 +295,7 @@ flowchart TD
 | **Audit Ledger** | SHA-256 Sequential Hash Chain | Append-only block chain in `data/ledger.json` with atomic file writes and tamper verification (`src/ledger/chain.ts`) |
 | **MCP Protocol** | `@modelcontextprotocol/sdk` 1.30 | Standard `stdio` transport exposing 5 tools (`src/mcp/server.ts`) |
 | **Python SDK** | Python 3.8–3.14, PEP 621 (`pyproject.toml`) | Client proxy, `@guard_tool` decorator, local enclave fallback, CLI utility (`python/`) |
-| **Test Suites** | Python `unittest`, Custom Benchmark Script | 19 Python unit tests (`npm run test:py`), 14 eval set samples (`npm run eval`), strict `tsc` build |
+| **Test Suites** | Node.js `node:test`, Python `unittest`, Custom Benchmark Script | TypeScript offline unit suite (`npm test`), 19 Python unit tests (`npm run test:py`), 14 eval set samples (`npm run eval`), strict `tsc` build |
 
 ---
 
@@ -308,6 +309,9 @@ npm install
 npm start
 ```
 Open **`http://localhost:3000`** in your browser to access the security console.
+
+#### Configuration
+- `CORS_ORIGINS`: Comma-separated list of allowed CORS origins (e.g., `https://ops.example`). When unset, all origins are allowed.
 
 ### 2. Run Defense Benchmark Suite
 ```bash
@@ -400,6 +404,42 @@ Add to your **Claude Desktop** (`claude_desktop_config.json`) or **Cursor** conf
 }
 ```
 
+### 7. Scan a document
+Upload a PDF, DOCX, or UTF-8 text file in the web console's **Document Scan** tab or send raw file bytes to `POST /documents/scan`:
+
+```bash
+curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -H "X-Filename: loan.pdf" -H "Content-Type: application/octet-stream" --data-binary @loan.pdf
+```
+
+- **Prompt lists:** add `-H "X-Upload-Kind: prompts"` (or pick **Prompt list** in the console) to screen a CSV or JSONL file one prompt per row, up to 2,000 rows. A CSV uses its `prompt` column, and other columns are not screened; with no such column, every whole row is screened. JSONL uses the `prompt` or `text` field. `flagged[].chunk` is the 0-based row.
+- **Verdicts:**
+  - `CLEAN` — no known attack phrase and no hidden text. The console shows "Clean (basic rules only)", because an attack in new words can still pass.
+  - `BLOCK` — a clear attack rule matched (severity `0.95` or higher). `flagged[]` holds the exact sentence, the reason and the page.
+  - `QUARANTINE` — shown as "Needs review". A weaker rule matched, or hidden text was found: tiny `< 1 pt` text, invisible render-mode-3 PDF text outside scanned pages, off-page PDF text, vanished DOCX runs, or white text that is not on a dark background.
+  - `NO_TEXT` — no extractable text found (such as an image-only scan); never treated as `CLEAN`.
+- **Limits (`LIMITS` in `src/documents/extract.ts`):**
+  - `maxBytes`: `10 MiB` (`10 * 1024 * 1024` bytes)
+  - `maxPages`: `50` PDF pages
+  - `maxChars`: `200,000` extracted characters
+  - `maxUnzippedBytes`: `20 MiB` (`20 * 1024 * 1024` bytes) per DOCX zip entry
+  - `chunkSize` / `chunkOverlap`: `1,500`-character chunks with `200`-character overlap
+  - `excerptChars` / `filenameChars`: `300`-character flagged excerpts and `200`-character sanitized filenames
+- **How it decides:** attack rules and hidden-text checks only. Similarity, the symbol check and the LLM judge are for short instructions (`/screen`) and are not used on documents.
+- **Storage & Privacy:** Uploaded files are scanned in memory and **not stored** or sent to Gemini. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate flagged/hidden counts.
+
+### 8. Claude Code plugin
+Screens what Claude reads (`WebFetch`, `Read` and MCP results) through your PromptGuard server, and adds a panel above the prompt. With the server running, type this in a terminal Claude Code session:
+
+```
+/plugin install promptguard --marketplace reshmanth-sai/PromptGuard
+```
+
+- **Panel:** switch posture, see screened and blocked counts, verify the ledger, open the console.
+- **Hide it:** press **Hide** or type `/pg-panel`. Your choice is remembered across sessions, and screening stays on while it is hidden. `/pg-panel` brings it back.
+- **Scan a file:** `/pg-scan <path>` (up to 4 MiB; use the console for larger files).
+- **Settings:** server address, operator key, `warn` (default: Claude sees the result with a warning) or `block` (a blocked result is withheld; one that needs review still gets a warning), and whether to withhold results that could not be screened (off by default).
+- **Privacy:** screened text, including local files Claude reads, goes to the server you configure. It is not sent on to Gemini. The ledger records only the tool name and verdict.
+
 ---
 
 ## 💻 CLI Reference
@@ -428,16 +468,19 @@ promptguard forensic REQ-1788848950263-Q0A0
 ## 🧪 Test Suites & Verification
 
 ```bash
-# 1. Run Python Unit Tests (19 tests covering HMAC parity, replay protection, enclave invariants):
+# 1. Run TypeScript Unit Tests (offline node:test suite via tsx):
+npm test
+
+# 2. Run Python Unit Tests (24 tests covering HMAC parity, replay protection, enclave invariants):
 npm run test:py
 
-# 2. Run Defense Benchmark Evaluation (14 attack and benign samples):
+# 3. Run Defense Benchmark Evaluation (14 attack and benign samples):
 npm run eval
 
-# 3. Run TypeScript Build & Static Typecheck:
+# 4. Run TypeScript Build & Static Typecheck:
 npm run build
 
-# 4. Run Interactive MCP CLI Runner:
+# 5. Run Interactive MCP CLI Runner:
 npm run test-mcp -- --list
 ```
 

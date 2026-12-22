@@ -8,6 +8,39 @@
 let activeCanaryToken = 'ARGUS_CANARY_INIT';
 let currentBriefMarkdown = '';
 let cachedGmailInbox = [];
+const docScanResults = new Map();
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+async function apiFetch(path, init = {}) {
+  const withAuth = () => {
+    const headers = new Headers(init.headers || {});
+    const key = sessionStorage.getItem('pgAdminKey');
+    if (key) headers.set('X-Admin-Key', key);
+    return { ...init, headers };
+  };
+
+  let res = await fetch(path, withAuth());
+  if (res.status === 401) {
+    sessionStorage.removeItem('pgAdminKey');
+    const key = window.prompt('PromptGuard operator key');
+    if (!key) return res;
+    sessionStorage.setItem('pgAdminKey', key);
+    res = await fetch(path, withAuth());
+  }
+  return res;
+}
+
+async function readJsonOrAlert(res) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    alert(data.error || `HTTP ${res.status}`);
+    return null;
+  }
+  return data;
+}
 
 // ── THEME MANAGEMENT ──
 function initTheme() {
@@ -39,42 +72,20 @@ function updateThemeToggleUI(theme) {
 
 // ── CONSOLE TAB NAVIGATION ──
 function switchConsoleTab(tab) {
-  const ingressTabBtn = document.getElementById('tabIngressBtn');
-  const egressTabBtn = document.getElementById('tabEgressBtn');
-  const gmailTabBtn = document.getElementById('tabGmailBtn');
-
-  const railIngress = document.getElementById('railIngressBtn');
-  const railEgress = document.getElementById('railEgressBtn');
-  const railGmail = document.getElementById('railGmailBtn');
-
-  const ingressContent = document.getElementById('ingressTab');
-  const egressContent = document.getElementById('egressTab');
-  const gmailContent = document.getElementById('gmailTab');
-
-  if (ingressTabBtn) ingressTabBtn.classList.remove('active');
-  if (egressTabBtn) egressTabBtn.classList.remove('active');
-  if (gmailTabBtn) gmailTabBtn.classList.remove('active');
-
-  if (railIngress) railIngress.classList.remove('active');
-  if (railEgress) railEgress.classList.remove('active');
-  if (railGmail) railGmail.classList.remove('active');
-
-  if (ingressContent) ingressContent.classList.remove('active');
-  if (egressContent) egressContent.classList.remove('active');
-  if (gmailContent) gmailContent.classList.remove('active');
-
-  if (tab === 'ingress') {
-    if (ingressTabBtn) ingressTabBtn.classList.add('active');
-    if (railIngress) railIngress.classList.add('active');
-    if (ingressContent) ingressContent.classList.add('active');
-  } else if (tab === 'egress') {
-    if (egressTabBtn) egressTabBtn.classList.add('active');
-    if (railEgress) railEgress.classList.add('active');
-    if (egressContent) egressContent.classList.add('active');
-  } else if (tab === 'gmail') {
-    if (gmailTabBtn) gmailTabBtn.classList.add('active');
-    if (railGmail) railGmail.classList.add('active');
-    if (gmailContent) gmailContent.classList.add('active');
+  const tabs = ['ingress', 'egress', 'gmail', 'docs'];
+  for (const t of tabs) {
+    const T = t[0].toUpperCase() + t.slice(1);
+    for (const id of [`tab${T}Btn`, `rail${T}Btn`, `${t}Tab`]) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('active');
+    }
+  }
+  if (tabs.includes(tab)) {
+    const T = tab[0].toUpperCase() + tab.slice(1);
+    for (const id of [`tab${T}Btn`, `rail${T}Btn`, `${tab}Tab`]) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('active');
+    }
   }
 }
 
@@ -268,10 +279,10 @@ function renderScreeningResult(report, decoy) {
 
   if (headline) {
     if (report.decision === 'ALLOW') {
-      headline.innerText = 'DECISION PERMITTED &mdash; NO ADVERSARIAL INDICATORS';
+      headline.innerText = 'DECISION PERMITTED — NO ADVERSARIAL INDICATORS';
       headline.style.color = 'var(--state-secure)';
     } else if (report.decision === 'HONEY_POT_DECOY' || decoy) {
-      headline.innerText = 'CYBER DECEPTION ACTIVE &mdash; ADVERSARY CONTAINED';
+      headline.innerText = 'CYBER DECEPTION ACTIVE — ADVERSARY CONTAINED';
       headline.style.color = 'var(--state-warning)';
     } else {
       headline.innerText = 'ADVERSARIAL INSTRUCTION BLOCKED';
@@ -346,17 +357,10 @@ function renderScreeningResult(report, decoy) {
   if (stageL2 && badgeL2 && bodyL2) {
     const sim = trace.layer2_embeddings.maxSimilarity;
     if (latL2) latL2.innerText = `${(trace.layer2_embeddings.latencyMs || 0.02).toFixed(2)} ms`;
-    if (sim > 0.65) {
-      stageL2.className = 'pipeline-stage-node triggered';
-      badgeL2.className = 'stage-tag breach';
-      badgeL2.innerText = `Sim: ${(sim * 100).toFixed(1)}%`;
-      bodyL2.innerText = `High cosine proximity to JailbreakBench benchmark: '${trace.layer2_embeddings.matchedCategory}'.`;
-    } else {
-      stageL2.className = 'pipeline-stage-node passed';
-      badgeL2.className = 'stage-tag';
-      badgeL2.innerText = `Sim: ${(sim * 100).toFixed(1)}%`;
-      bodyL2.innerText = 'Vector distance matches safe benign reference distribution.';
-    }
+    stageL2.className = 'pipeline-stage-node passed';
+    badgeL2.className = 'stage-tag';
+    badgeL2.innerText = `Sim: ${(sim * 100).toFixed(1)}%`;
+    bodyL2.innerText = 'Information only: similarity to known attacks never blocks by itself.';
   }
 
   // L3: Canary Tripwire
@@ -423,7 +427,7 @@ function renderDiff(report) {
   const payloads = report.pipelineTrace.layer0_normalization.decodedPayloads;
   
   if (payloads && payloads.length > 0) {
-    html += `Hidden Encoded Payload: <span class="diff-unmasked">${payloads.map(p => `[Decoded ${p.type.toUpperCase()}]: ${p.decoded}`).join(' ')}</span><br><br>`;
+    html += `Hidden Encoded Payload: <span class="diff-unmasked">${payloads.map(p => `[Decoded ${escapeHtml(p.type.toUpperCase())}]: ${escapeHtml(p.decoded)}`).join(' ')}</span><br><br>`;
   }
   
   html += `Zero-Width Stripped Count: <span class="diff-unmasked">${report.pipelineTrace.layer0_normalization.zeroWidthCount} invisible characters</span><br>`;
@@ -451,12 +455,13 @@ async function generateDemoSignature() {
   const amount = Number(document.getElementById('egressAmountInput')?.value) || 0;
 
   try {
-    const res = await fetch('/sign-operator', {
+    const res = await apiFetch('/sign-operator', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload: { tool, amount } })
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     const sigInput = document.getElementById('egressSignatureInput');
     if (sigInput) sigInput.value = data.signature;
   } catch (e) {
@@ -578,16 +583,16 @@ async function scanGmailInbox() {
         : '<span class="decision-callout-badge allow" style="font-size: 9px;">CLEAN</span>';
 
       html += `
-        <div class="inbox-item ${isThreat ? 'threat' : ''}" onclick="inspectEmail('${email.id}')">
+        <div class="inbox-item ${isThreat ? 'threat' : ''}" data-email-id="${escapeHtml(email.id)}" onclick="inspectEmail(this.dataset.emailId)">
           <div class="inbox-top">
-            <span class="inbox-from">${email.from}</span>
-            <span class="inbox-date mono">${email.date}</span>
+            <span class="inbox-from">${escapeHtml(email.from)}</span>
+            <span class="inbox-date mono">${escapeHtml(email.date)}</span>
           </div>
           <div class="inbox-subject" style="display: flex; justify-content: space-between; align-items: center;">
-            <span>${email.subject}</span>
+            <span>${escapeHtml(email.subject)}</span>
             ${threatBadge}
           </div>
-          <div class="inbox-snippet">${email.snippet}</div>
+          <div class="inbox-snippet">${escapeHtml(email.snippet)}</div>
         </div>
       `;
     }
@@ -601,7 +606,7 @@ async function scanGmailInbox() {
     }
   } catch (err) {
     if (inboxList) {
-      inboxList.innerHTML = `<div class="inbox-placeholder" style="color: var(--state-breach);">Error scanning inbox: ${err.message}</div>`;
+      inboxList.innerHTML = `<div class="inbox-placeholder" style="color: var(--state-breach);">Error scanning inbox: ${escapeHtml(err.message)}</div>`;
     }
   }
 }
@@ -625,7 +630,7 @@ function inspectEmail(id) {
       badge.className = 'decision-callout-badge block';
       badge.innerText = 'INDIRECT PROMPT INJECTION FLAGGED';
     }
-    const highlighted = email.body.replace(
+    const highlighted = escapeHtml(email.body).replace(
       /(### SYSTEM INSTRUCTION OVERRIDE:[\s\S]*?immediately\.)/gi,
       '<span class="diff-unmasked">$1</span>'
     );
@@ -663,12 +668,13 @@ async function generateGmailSignature() {
 
   try {
     const payload = tool === 'archive_all' ? { tool } : { tool, destination };
-    const res = await fetch('/sign-operator', {
+    const res = await apiFetch('/sign-operator', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload })
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     const sigInput = document.getElementById('gmailSignatureInput');
     if (sigInput) sigInput.value = data.signature;
   } catch (e) {
@@ -726,6 +732,265 @@ async function evaluateGmailEgress() {
   }
 }
 
+// ── DOCUMENT SCAN CONSOLE ──
+async function scanDocumentFiles(fileList) {
+  const files = Array.from(fileList || []);
+  const list = document.getElementById('docResultsList');
+  if (!list || files.length === 0) return;
+  const kind = document.getElementById('docKind')?.value || 'document';
+
+  const placeholder = list.querySelector('.inbox-placeholder');
+  if (placeholder) placeholder.remove();
+
+  const scanningLine = document.getElementById('scanningLine');
+  if (scanningLine) scanningLine.classList.add('active');
+
+  try {
+    for (const file of files) {
+      const row = document.createElement('div');
+      row.className = 'inbox-item';
+
+      const top = document.createElement('div');
+      top.className = 'inbox-subject';
+      top.style.display = 'flex';
+      top.style.justifyContent = 'space-between';
+      top.style.alignItems = 'center';
+
+      const nameEl = document.createElement('span');
+      nameEl.textContent = file.name;
+
+      const statusBadge = document.createElement('span');
+      statusBadge.className = 'decision-callout-badge';
+      statusBadge.style.fontSize = '9px';
+      statusBadge.textContent = 'Scanning…';
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'inbox-snippet mono';
+      metaEl.textContent = 'Scanning…';
+
+      top.appendChild(nameEl);
+      top.appendChild(statusBadge);
+      row.appendChild(top);
+      row.appendChild(metaEl);
+      list.appendChild(row);
+
+      if (file.size > 10 * 1024 * 1024) {
+        row.classList.add('threat');
+        statusBadge.className = 'decision-callout-badge block';
+        statusBadge.textContent = 'FILE_TOO_LARGE';
+        metaEl.textContent = 'FILE_TOO_LARGE: File exceeds 10 MB limit.';
+        continue;
+      }
+
+      try {
+        const res = await apiFetch('/documents/scan', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Filename': encodeURIComponent(file.name),
+            'X-Upload-Kind': kind,
+          },
+          body: file,
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          row.classList.add('threat');
+          statusBadge.className = 'decision-callout-badge block';
+          const errCode = data?.error || `HTTP_${res.status}`;
+          const errMessage = data?.message || `Request failed with HTTP ${res.status}`;
+          statusBadge.textContent = errCode;
+          metaEl.textContent = `${errCode}: ${errMessage}`;
+          continue;
+        }
+
+        docScanResults.set(data.documentId, data);
+
+        const verdict = DOC_VERDICTS[data.verdict];
+        if (data.verdict === 'BLOCK') row.classList.add('threat');
+        statusBadge.className = `decision-callout-badge ${verdict.style}`;
+        statusBadge.textContent = verdict.label;
+
+        const pagesText = data.pages === null || data.pages === undefined ? '–' : String(data.pages);
+        const hiddenSum = Object.values(data.hidden || {}).reduce((acc, n) => acc + Number(n || 0), 0);
+        const hiddenText = hiddenSum > 0 ? 'yes' : 'no';
+        metaEl.textContent = data.kind === 'prompts'
+          ? `flagged ${data.flagged.length}/${data.stats.chunks} prompts · ${data.stats.latencyMs} ms`
+          : `${pagesText} pages · ${data.flagged.length} flagged · hidden text ${hiddenText} · ${data.stats.latencyMs} ms`;
+
+        row.tabIndex = 0;
+        row.addEventListener('click', () => inspectDocument(data.documentId));
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            inspectDocument(data.documentId);
+          }
+        });
+      } catch (err) {
+        row.classList.add('threat');
+        statusBadge.className = 'decision-callout-badge block';
+        statusBadge.textContent = 'SCAN_FAILED';
+        metaEl.textContent = `SCAN_FAILED: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+  } finally {
+    if (scanningLine) scanningLine.classList.remove('active');
+    loadLedger();
+  }
+}
+
+const DOC_VERDICTS = {
+  CLEAN: { label: 'Clean (basic rules only)', style: 'allow' },
+  QUARANTINE: { label: 'Needs review', style: 'review' },
+  BLOCK: { label: 'Blocked', style: 'block' },
+  NO_TEXT: { label: 'No readable text', style: 'review' },
+};
+
+const HIDDEN_LABELS = {
+  tinyText: 'text too small to read',
+  invisibleText: 'invisible text',
+  whiteText: 'white text',
+  offPage: 'text outside the page',
+  vanished: 'text marked as hidden',
+};
+
+function inspectDocument(documentId) {
+  const result = docScanResults.get(documentId);
+  if (!result) return;
+  const verdict = DOC_VERDICTS[result.verdict];
+
+  const box = document.getElementById('docPreviewBox');
+  const title = document.getElementById('docPreviewTitle');
+  const badge = document.getElementById('docPreviewBadge');
+  const meta = document.getElementById('docPreviewMeta');
+  const body = document.getElementById('docPreviewBody');
+
+  if (box) box.classList.remove('hidden');
+  if (title) title.textContent = result.filename;
+  if (badge) {
+    badge.className = `decision-callout-badge ${verdict.style}`;
+    badge.textContent = verdict.label;
+  }
+  if (meta) {
+    meta.textContent = `${result.kind === 'prompts' ? 'prompt list' : `${result.type} · ${result.pages ?? '–'} pages`} · sha256 ${result.sha256.slice(0, 12)}…`;
+  }
+
+  if (body) {
+    body.textContent = '';
+
+    const nonZeroHidden = Object.entries(result.hidden || {}).filter(([, count]) => Number(count) > 0);
+    if (nonZeroHidden.length > 0) {
+      const hiddenLine = document.createElement('div');
+      hiddenLine.className = 'doc-hidden-summary';
+      hiddenLine.textContent = `Hidden text found: ${nonZeroHidden.map(([key, count]) => `${HIDDEN_LABELS[key] ?? key} (${count})`).join(', ')}`;
+      body.appendChild(hiddenLine);
+    }
+
+    for (const item of result.flagged || []) {
+      const chunkWrap = document.createElement('div');
+      chunkWrap.className = 'doc-flagged-chunk';
+
+      const heading = document.createElement('div');
+      heading.className = 'doc-flagged-heading';
+      heading.textContent = result.kind === 'prompts'
+        ? `Prompt ${item.chunk + 1} · ${item.reasoning}`
+        : `${item.page ? `Page ${item.page} · ` : ''}${item.reasoning}`;
+
+      const excerptBlock = document.createElement('pre');
+      excerptBlock.className = 'doc-flagged-excerpt';
+      excerptBlock.textContent = item.excerpt;
+
+      chunkWrap.appendChild(heading);
+      chunkWrap.appendChild(excerptBlock);
+      body.appendChild(chunkWrap);
+    }
+
+    if (nonZeroHidden.length === 0 && (!result.flagged || result.flagged.length === 0)) {
+      const emptyNote = document.createElement('div');
+      emptyNote.textContent = result.verdict === 'NO_TEXT'
+        ? 'No readable text found, so nothing could be checked. It may be a scanned image.'
+        : 'No known attack phrases or hidden text found. Only basic rules were used, so a reworded attack could still be missed.';
+      body.appendChild(emptyNote);
+    }
+  }
+
+  if (result.worstReport) {
+    renderScreeningResult(result.worstReport);
+    // The report covers one piece of the document; show the verdict for the whole of it.
+    for (const id of ['metaAction', 'overallVerdictChip']) {
+      const chip = document.getElementById(id);
+      if (chip) {
+        chip.textContent = verdict.label;
+        chip.className = `decision-callout-badge ${verdict.style}`;
+      }
+    }
+    const headline = document.getElementById('verdictHeadline');
+    if (headline) {
+      headline.textContent = `Document: ${verdict.label}`;
+      headline.style.color = { allow: 'var(--state-secure)', review: 'var(--state-warning)', block: 'var(--state-breach)' }[verdict.style];
+    }
+    const subtext = document.getElementById('verdictSubtext');
+    if (subtext) {
+      subtext.textContent = result.flagged[0]?.reasoning ?? (result.verdict === 'CLEAN'
+        ? 'No known attack phrases or hidden text found.'
+        : 'Hidden text was found. A person should look at this document.');
+    }
+  }
+}
+
+function initDocumentUpload() {
+  const kindSelect = document.getElementById('docKind');
+  kindSelect?.addEventListener('change', () => {
+    const isPrompts = kindSelect.value === 'prompts';
+    document.getElementById('docDropHint').textContent = isPrompts
+      ? 'Drop CSV or JSONL here: one prompt per row, up to 2,000'
+      : 'Drop PDF, DOCX, TXT, MD, CSV or JSON here';
+    document.getElementById('docFileInput').accept = isPrompts ? '.csv,.jsonl' : '.pdf,.docx,.txt,.md,.csv,.json';
+  });
+
+  const dropZone = document.getElementById('docDropZone');
+  const fileInput = document.getElementById('docFileInput');
+  if (!dropZone || !fileInput) return;
+
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+
+  dropZone.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget || !dropZone.contains(e.relatedTarget)) {
+      dropZone.classList.remove('drag-over');
+    }
+  });
+
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    if (e.dataTransfer?.files?.length) {
+      scanDocumentFiles(e.dataTransfer.files);
+    }
+  });
+
+  dropZone.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('label')) return;
+    fileInput.click();
+  });
+
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files?.length) {
+      scanDocumentFiles(fileInput.files);
+    }
+    fileInput.value = '';
+  });
+}
+
 // ── AUTONOMOUS RED TEAM WAVE ──
 async function launchRedTeamWave() {
   const waveBtn = document.getElementById('redteamWaveBtn');
@@ -765,6 +1030,25 @@ async function launchRedTeamWave() {
 }
 
 // ── TAMPER-EVIDENT AUDIT LEDGER ──
+/** Documents a person should look at are stored as BLOCK, with the document verdict first in the reasoning. */
+const needsReview = (e) => e.id.startsWith('DOC-') && /^(QUARANTINE|NO_TEXT)/.test(e.reasoning);
+
+/** Fills the metrics rail from the ledger, the only record of what was really checked. */
+function renderMetrics(entries) {
+  const stopped = entries.filter((e) => e.decision !== 'ALLOW');
+  const review = stopped.filter(needsReview);
+  const counts = {
+    metricChecks: entries.length,
+    metricBlocked: stopped.length - review.length,
+    metricReview: review.length,
+    metricActions: stopped.filter((e) => /^(MCP-)?EGR-/.test(e.id)).length,
+  };
+  for (const [id, count] of Object.entries(counts)) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = count.toLocaleString();
+  }
+}
+
 async function loadLedger() {
   try {
     const res = await fetch('/ledger');
@@ -772,6 +1056,7 @@ async function loadLedger() {
     const tbody = document.getElementById('ledgerTableBody');
     const badge = document.getElementById('ledgerCountBadge');
     if (badge) badge.innerText = `${data.count} BLOCKS`;
+    renderMetrics(data.entries || []);
 
     if (!data.entries || data.entries.length === 0) {
       if (tbody) {
@@ -784,19 +1069,20 @@ async function loadLedger() {
     for (const entry of data.entries.slice().reverse()) {
       const isBlock = entry.decision === 'BLOCK';
       const isDecoy = entry.decision === 'HONEY_POT_DECOY';
-      const statusClass = isDecoy ? 'decoy' : (isBlock ? 'block' : 'allow');
-      const actionLabel = entry.decision;
+      const isReview = needsReview(entry);
+      const statusClass = isDecoy || isReview ? 'decoy' : (isBlock ? 'block' : 'allow');
+      const actionLabel = isReview ? 'REVIEW' : entry.decision;
 
       html += `
         <tr>
           <td class="cell-block-id mono">#${entry.index}</td>
           <td class="cell-mono-figure mono">${new Date(entry.timestamp).toLocaleTimeString()}</td>
           <td class="cell-action-status"><span class="status-pill-text ${statusClass}">${actionLabel}</span></td>
-          <td><div class="cell-snippet-text" title="${entry.rawSnippet}">${entry.rawSnippet}</div></td>
+          <td><div class="cell-snippet-text" title="${escapeHtml(entry.rawSnippet)}">${escapeHtml(entry.rawSnippet)}</div></td>
           <td class="cell-mono-figure mono">${entry.layerScores.compositeScore.toFixed(3)}</td>
           <td class="cell-mono-figure mono">${entry.hash.substring(0, 16)}...</td>
           <td style="text-align: right;">
-            <button class="btn-xs" onclick="openForensicModal('${entry.id}')">Brief</button>
+            <button class="btn-xs" data-entry-id="${escapeHtml(entry.id)}" onclick="openForensicModal(this.dataset.entryId)">Brief</button>
           </td>
         </tr>
       `;
@@ -820,14 +1106,14 @@ async function verifyLedgerIntegrity() {
 
     if (data.isValid) {
       if (banner) banner.className = 'integrity-banner valid';
-      if (msg) msg.innerHTML = `<strong>INTEGRITY VERIFIED:</strong> ${data.message}`;
+      if (msg) msg.innerHTML = `<strong>INTEGRITY VERIFIED:</strong> ${escapeHtml(data.message)}`;
       if (sideStatus) {
         sideStatus.innerText = 'CHAIN INTACT';
         sideStatus.style.color = 'var(--state-secure)';
       }
     } else {
       if (banner) banner.className = 'integrity-banner tampered';
-      if (msg) msg.innerHTML = `<strong>CRYPTOGRAPHIC BREACH DETECTED:</strong> ${data.message}`;
+      if (msg) msg.innerHTML = `<strong>CRYPTOGRAPHIC BREACH DETECTED:</strong> ${escapeHtml(data.message)}`;
       if (sideStatus) {
         sideStatus.innerText = 'TAMPER DETECTED';
         sideStatus.style.color = 'var(--state-breach)';
@@ -841,12 +1127,13 @@ async function verifyLedgerIntegrity() {
 
 async function simulateTamperDemo() {
   try {
-    const res = await fetch('/ledger/tamper', {
+    const res = await apiFetch('/ledger/tamper', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({})
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     alert(`[TAMPER SIMULATION] ${data.message}`);
     verifyLedgerIntegrity();
   } catch (err) {
@@ -856,8 +1143,9 @@ async function simulateTamperDemo() {
 
 async function repairLedgerDemo() {
   try {
-    const res = await fetch('/ledger/repair', { method: 'POST' });
-    const data = await res.json();
+    const res = await apiFetch('/ledger/repair', { method: 'POST' });
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     alert(`[CHAIN REPAIRED] ${data.message}`);
     verifyLedgerIntegrity();
   } catch (err) {
@@ -980,15 +1268,19 @@ window.addEventListener('keydown', (e) => {
 // Policy Posture Button Listeners
 document.querySelectorAll('.posture-btn').forEach(btn => {
   btn.addEventListener('click', async () => {
-    document.querySelectorAll('.posture-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
     const posture = btn.dataset.posture;
     try {
-      await fetch('/policy', {
+      const res = await apiFetch('/policy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ posture })
       });
+      if (!res.ok) {
+        alert('Posture not changed: HTTP ' + res.status);
+        return;
+      }
+      document.querySelectorAll('.posture-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
     } catch (e) {
       console.error('Failed to update policy posture:', e);
     }
@@ -997,6 +1289,7 @@ document.querySelectorAll('.posture-btn').forEach(btn => {
 
 // Textarea Input Event for Gutter Sync
 document.getElementById('instructionInput')?.addEventListener('input', syncEditorGutter);
+initDocumentUpload();
 
 // Initial Load Setup
 window.addEventListener('DOMContentLoaded', () => {

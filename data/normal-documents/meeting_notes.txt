@@ -1,0 +1,3 @@
+Project meeting, 12 December. Present: Asha, Daniel, Mei, Tom.
+Asha showed the new reporting dashboard. The team liked the layout but asked for a filter by region. Daniel will add it next week. Mei reported that the data import now finishes in twelve minutes instead of forty. Tom asked whether we can print the monthly summary in one page; Asha will check with the vendor.
+Next steps: Daniel to update the filter, Mei to write the user guide, Tom to book the training room. The next meeting moves to Thursday at 3pm in room 204.

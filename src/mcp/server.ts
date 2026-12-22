@@ -6,6 +6,8 @@
  * Compatible with Claude Desktop, Cursor, Antigravity, and any MCP-enabled agent swarm.
  */
 
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -22,6 +24,8 @@ import { mockArgusCore } from '../mock-argus/loan-core.js';
 import { mockGmailAgent } from '../mock-gmail/gmail-agent.js';
 import { auditLedger } from '../ledger/chain.js';
 import { generateForensicReport } from '../ledger/forensic-report.js';
+import { LIMITS, ScanError } from '../documents/extract.js';
+import { recordDocumentInLedger, scanDocument } from '../documents/scan.js';
 
 dotenv.config();
 
@@ -117,6 +121,20 @@ const TOOLS: Tool[] = [
         }
       },
       required: ['incidentId']
+    }
+  },
+  {
+    name: 'promptguard_scan_document',
+    description: 'Scans a local PDF, DOCX or text file for hidden and visible prompt injection before an agent reads it. Returns CLEAN (no known attack phrase; reworded attacks can pass), BLOCK, QUARANTINE (a person should review it) or NO_TEXT.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Absolute path to a local PDF, DOCX or text file.'
+        }
+      },
+      required: ['path']
     }
   }
 ];
@@ -313,6 +331,45 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
+      case 'promptguard_scan_document': {
+        const filePath = typeof args?.path === 'string' ? args.path.trim() : '';
+        if (!filePath) {
+          throw new Error('Parameter "path" is required.');
+        }
+
+        const assertWithinLimit = (size: number) => {
+          if (size > LIMITS.maxBytes) {
+            throw new ScanError(
+              413,
+              'FILE_TOO_LARGE',
+              `File size ${size} bytes exceeds limit of ${LIMITS.maxBytes} bytes.`
+            );
+          }
+        };
+
+        const stat = await fs.stat(filePath);
+        if (!stat.isFile()) {
+          throw new Error(`Path '${filePath}' is not a regular file.`);
+        }
+        assertWithinLimit(stat.size);
+
+        const bytes = await fs.readFile(filePath);
+        assertWithinLimit(bytes.length);
+
+        const result = await scanDocument(bytes, path.basename(filePath));
+        recordDocumentInLedger(result);
+
+        const { verdict, filename, type, pages, hidden, flagged, stats } = result;
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({ verdict, filename, type, pages, hidden, flagged, stats }, null, 2)
+            }
+          ]
+        };
+      }
+
       default:
         return {
           isError: true,
@@ -320,6 +377,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
     }
   } catch (err: any) {
+    if (err instanceof ScanError) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: JSON.stringify({ error: err.code, message: err.message }) }]
+      };
+    }
     return {
       isError: true,
       content: [{ type: 'text', text: `PromptGuard MCP Error: ${err?.message || err}` }]
