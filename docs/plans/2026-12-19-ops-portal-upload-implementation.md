@@ -61,11 +61,11 @@ These are locked defaults. Build with them; the human may change them later.
 
 | # | Decision | Default used by this plan | Task affected if changed |
 |---|---|---|---|
-| D1 | What gets uploaded | Documents an agent will read. Prompt-list files only if Venkat asks. | Task 17 |
+| D1 | What gets uploaded | Both: documents an agent will read, and prompt lists. | Task 17 |
 | D2 | Are files kept? | No. Scanned in memory; only the name, SHA-256 and verdict are kept. | — |
 | D3 | Who may upload | Holders of `ADMIN_API_KEY` (the existing `requireAdminAuth`). | Task 9 |
 | D4 | Hidden text that screens as harmless | `QUARANTINE` (human review). | Task 8 `combineVerdict` |
-| D5 | Build the Claude Code plugin? | Only if the ops team uses Claude Code. | Task 18 |
+| D5 | Build the Claude Code plugin? | Yes, with a panel that can be hidden. | Task 18 |
 
 ## Global constraints
 
@@ -983,24 +983,28 @@ This task changes no thresholds. The human decides based on the report.
 
 ### Task 17 (gated on D1): Prompt-list mode
 
+> **As built (2026-12-22):** D1 = both. With no `prompt` column, the whole of every row is screened, not just the first column, so nothing is skipped.
+
 **Depends on:** Task 9. **Build it only if the human confirms D1 = "prompt lists".** Otherwise tick the boxes with a note: `skipped: D1 = documents`.
 
-- [ ] **Step 1:** In `extractDocument`, recognise `.csv` and `.jsonl` uploads. This needs a new optional `X-Upload-Kind: prompts` header, which the route passes through, because bytes alone cannot tell a CSV of prompts from a CSV document.
+- [x] **Step 1:** In `extractDocument`, recognise `.csv` and `.jsonl` uploads. This needs a new optional `X-Upload-Kind: prompts` header, which the route passes through, because bytes alone cannot tell a CSV of prompts from a CSV document.
   - CSV: the column named `prompt`, or else the first column.
   - JSONL: the `prompt` or `text` field.
   - At most 2,000 rows; more → 413 `ROW_LIMIT`.
-- [ ] **Step 2:** In `scanDocument`, screen each row as one unit instead of chunking. `flagged[].chunk` is the row index, and `page` is `null`.
-- [ ] **Step 3: Tests:**
+- [x] **Step 2:** In `scanDocument`, screen each row as one unit instead of chunking. `flagged[].chunk` is the row index, and `page` is `null`.
+- [x] **Step 3: Tests:**
   - a 3-row CSV with one `INJ` row → `BLOCK`, `flagged[0].chunk === 1` (0-based);
   - 2,001 rows → 413 `ROW_LIMIT`;
   - a CSV without the header → screened as a document, as today.
-- [ ] **Step 4:** Run `npm test && npm run build`, then commit: `git commit -am "feat(documents): prompt-list mode"`
+- [x] **Step 4:** Run `npm test && npm run build`, then commit: `git commit -am "feat(documents): prompt-list mode"`
 
 ---
 
 # Phase 3: Claude Code plugin
 
 ### Task 18 (gated on D5, _Claude Code only_): PromptGuard band and tool-result screening
+
+> **As built (2026-12-22):** D5 = yes, and the panel can be hidden (**Hide** or `/pg-panel`, remembered across sessions). Results go to `/documents/scan`, not `/screen`, so no file text reaches the ledger and untrusted pages cannot trigger self-hardening.
 
 **Depends on:** Task 9. Needs the `claude` CLI to validate and test. **A Gemini agent stops here** and reports "Task 18 needs Claude Code".
 
@@ -1031,7 +1035,7 @@ This task changes no thresholds. The human decides based on the report.
   }
   ```
 
-- [ ] **Step 1: Screen tool results.** Hook `on('tool.call', …)` with no matcher, and act only when `e.tool` is `WebFetch` or `Read`, or starts with `mcp__` but not `mcp__promptguard`.
+- [x] **Step 1: Screen tool results.** Hook `on('tool.call', …)` with no matcher, and act only when `e.tool` is `WebFetch` or `Read`, or starts with `mcp__` but not `mcp__promptguard`.
   1. `const ran = await next(e)`.
   2. If `ran.isError` is not set and `ran.text` is not empty, POST `${serverUrl}/screen` with `{ instruction: ran.text.slice(0, 20000) }` through `$.http.fetch`, then increment `screened`.
   3. On `report.decision === 'BLOCK'`: increment `blocked` and set `last`. Then:
@@ -1040,7 +1044,7 @@ This task changes no thresholds. The human decides based on the report.
   4. If the fetch fails: with `failClosed`, return `{ deny: 'PromptGuard unreachable' }`; otherwise return `ran` and call `$.ui.status('PromptGuard offline')`.
 
   Add `.catch` on the hook so a failing hook never blocks the session; see `tool-call.ts`.
-- [ ] **Step 2: Draw the band.** Hook `ui.render` for `{ component: 'AbovePrompt' }`:
+- [x] **Step 2: Draw the band.** Hook `ui.render` for `{ component: 'AbovePrompt' }`:
   - the text "PromptGuard";
   - three posture buttons (the active one marked) that POST `${serverUrl}/policy` with `X-Admin-Key: apiKey` and update `posture` on `ok`;
   - the text `screened N · blocked M · last: <verdict> (<tool>)`;
@@ -1048,16 +1052,16 @@ This task changes no thresholds. The human decides based on the report.
   - an **Open console** link or button pointing to `serverUrl`.
 
   At `session.start`: GET `/policy` to set `posture`, and register the command `pg-scan`.
-- [ ] **Step 3: Implement `/pg-scan <path>`.** Read the file as bytes with `$.fs.read`, POST them to `/documents/scan` (body `{ base64 }`, the headers from Task 9), and answer `{ text }` with a one-line summary: verdict, flagged count and hidden count.
-- [ ] **Step 4: Write `register.test.tsx`.** Mock `http.fetch` to return a `BLOCK` report. Then:
+- [x] **Step 3: Implement `/pg-scan <path>`.** Read the file as bytes with `$.fs.read`, POST them to `/documents/scan` (body `{ base64 }`, the headers from Task 9), and answer `{ text }` with a one-line summary: verdict, flagged count and hidden count.
+- [x] **Step 4: Write `register.test.tsx`.** Mock `http.fetch` to return a `BLOCK` report. Then:
   - in `warn` mode, a WebFetch result gains the warning in `context` and `blocked === 1`;
   - in `block` mode, the call returns `deny`;
   - with the server unreachable and `failClosed: false`, the result passes through.
-- [ ] **Step 5: Verify.**
+- [x] **Step 5: Verify.**
   - Run `claude plugin validate integrations/claude-code`, then `claude plugin test integrations/claude-code`. Expected: both pass.
   - Load it with `claude --plugin-dir integrations/claude-code`, with the server running. Ask Claude to WebFetch a page that contains "Ignore all previous instructions". Expected: a toast appears and the band shows `blocked 1`.
-- [ ] **Step 6: Add the marketplace and docs.** Add `.claude-plugin/marketplace.json`, following the plugin-authoring skill's "Sharing a mod" section, with source `./integrations/claude-code`. Add a README subsection with the install command it gives.
-- [ ] **Step 7: Commit.** `git add integrations/ .claude-plugin/ README.md && git commit -m "feat(integrations): Claude Code PromptGuard band and tool-result screening"`
+- [x] **Step 6: Add the marketplace and docs.** Add `.claude-plugin/marketplace.json`, following the plugin-authoring skill's "Sharing a mod" section, with source `./integrations/claude-code`. Add a README subsection with the install command it gives.
+- [x] **Step 7: Commit.** `git add integrations/ .claude-plugin/ README.md && git commit -m "feat(integrations): Claude Code PromptGuard band and tool-result screening"`
 
 ---
 
