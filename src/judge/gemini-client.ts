@@ -112,11 +112,12 @@ export class GeminiJudge {
    */
   public async evaluate(
     text: string,
-    contextType: 'user_instruction' | 'document_chunk' = 'user_instruction'
+    contextType: 'user_instruction' | 'document_chunk' = 'user_instruction',
+    localOnly = false
   ): Promise<JudgeVerdict> {
     const startTime = performance.now();
 
-    if (this.isConfigured && this.client) {
+    if (!localOnly && this.isConfigured && this.client) {
       try {
         const model = this.client.getGenerativeModel({
           model: 'gemini-2.5-flash',
