@@ -640,8 +640,15 @@
             </div>
 
             <div class="gmail-section">
+              <div class="gmail-section-header">
+                <label for="docKind">What are you uploading?</label>
+                <select id="docKind" class="btn-xs">
+                  <option value="document">Documents</option>
+                  <option value="prompts">Prompt list (CSV or JSONL)</option>
+                </select>
+              </div>
               <div id="docDropZone" class="doc-drop-zone" role="button" tabindex="0" aria-describedby="docLimits">
-                <p>Drop PDF, DOCX, TXT, MD, CSV or JSON here</p>
+                <p id="docDropHint">Drop PDF, DOCX, TXT, MD, CSV or JSON here</p>
                 <label for="docFileInput" class="btn-xs">Choose files</label>
                 <span id="docLimits">10 MB per file &middot; scanned in memory, not stored</span>
               </div>

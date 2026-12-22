@@ -411,6 +411,7 @@ Upload a PDF, DOCX, or UTF-8 text file in the web console's **Document Scan** ta
 curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -H "X-Filename: loan.pdf" -H "Content-Type: application/octet-stream" --data-binary @loan.pdf
 ```
 
+- **Prompt lists:** add `-H "X-Upload-Kind: prompts"` (or pick **Prompt list** in the console) to screen a CSV or JSONL file one prompt per row, up to 2,000 rows. A CSV uses its `prompt` column, and other columns are not screened; with no such column, every whole row is screened. JSONL uses the `prompt` or `text` field. `flagged[].chunk` is the 0-based row.
 - **Verdicts:**
   - `CLEAN` — text extracted, no chunks flagged, and no hidden-content signals detected.
   - `BLOCK` — one or more chunks were flagged by the screening pipeline.

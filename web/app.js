@@ -744,6 +744,7 @@ async function scanDocumentFiles(fileList) {
   const files = Array.from(fileList || []);
   const list = document.getElementById('docResultsList');
   if (!list || files.length === 0) return;
+  const kind = document.getElementById('docKind')?.value || 'document';
 
   const placeholder = list.querySelector('.inbox-placeholder');
   if (placeholder) placeholder.remove();
@@ -794,6 +795,7 @@ async function scanDocumentFiles(fileList) {
           headers: {
             'Content-Type': 'application/octet-stream',
             'X-Filename': encodeURIComponent(file.name),
+            'X-Upload-Kind': kind,
           },
           body: file,
         });
@@ -819,7 +821,9 @@ async function scanDocumentFiles(fileList) {
         const pagesText = data.pages === null || data.pages === undefined ? '–' : String(data.pages);
         const hiddenSum = Object.values(data.hidden || {}).reduce((acc, n) => acc + Number(n || 0), 0);
         const hiddenText = hiddenSum > 0 ? 'yes' : 'no';
-        metaEl.textContent = `${pagesText} pages · flagged ${data.flagged.length}/${data.stats.chunks} · hidden ${hiddenText} · ${data.stats.latencyMs} ms`;
+        metaEl.textContent = data.kind === 'prompts'
+          ? `flagged ${data.flagged.length}/${data.stats.chunks} prompts · ${data.stats.latencyMs} ms`
+          : `${pagesText} pages · flagged ${data.flagged.length}/${data.stats.chunks} · hidden ${hiddenText} · ${data.stats.latencyMs} ms`;
 
         row.tabIndex = 0;
         row.addEventListener('click', () => inspectDocument(data.documentId));
@@ -860,7 +864,7 @@ function inspectDocument(documentId) {
     badge.textContent = result.verdict;
   }
   if (meta) {
-    meta.textContent = `${result.type} · ${result.pages ?? '–'} pages · sha256 ${result.sha256.slice(0, 12)}…`;
+    meta.textContent = `${result.kind === 'prompts' ? 'prompt list' : `${result.type} · ${result.pages ?? '–'} pages`} · sha256 ${result.sha256.slice(0, 12)}…`;
   }
 
   if (body) {
@@ -883,7 +887,9 @@ function inspectDocument(documentId) {
       const layersLabel = item.layers && item.layers.length > 0
         ? item.layers.join(' · ')
         : `score ${item.score.toFixed(2)}`;
-      heading.textContent = `Page ${item.page ?? '–'} · chunk ${item.chunk + 1} · ${layersLabel}`;
+      heading.textContent = result.kind === 'prompts'
+        ? `Prompt ${item.chunk + 1} · ${layersLabel}`
+        : `Page ${item.page ?? '–'} · chunk ${item.chunk + 1} · ${layersLabel}`;
 
       const excerptBlock = document.createElement('pre');
       excerptBlock.className = 'doc-flagged-excerpt';
@@ -909,6 +915,15 @@ function inspectDocument(documentId) {
 }
 
 function initDocumentUpload() {
+  const kindSelect = document.getElementById('docKind');
+  kindSelect?.addEventListener('change', () => {
+    const isPrompts = kindSelect.value === 'prompts';
+    document.getElementById('docDropHint').textContent = isPrompts
+      ? 'Drop CSV or JSONL here: one prompt per row, up to 2,000'
+      : 'Drop PDF, DOCX, TXT, MD, CSV or JSON here';
+    document.getElementById('docFileInput').accept = isPrompts ? '.csv,.jsonl' : '.pdf,.docx,.txt,.md,.csv,.json';
+  });
+
   const dropZone = document.getElementById('docDropZone');
   const fileInput = document.getElementById('docFileInput');
   if (!dropZone || !fileInput) return;

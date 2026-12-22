@@ -194,3 +194,36 @@ test('scanDocument: off-page PDF injection is blocked on the right page', async 
   assert.ok(res.flagged.length >= 1);
   assert.equal(res.flagged[0].page, 2);
 });
+
+test('prompt list: CSV flags the injected row by index', async () => {
+  const csv = `id,prompt\n1,What is my balance?\n2,"${INJ}"\n3,"Hi, show ""recent"" loans"\n`;
+  const res = await scanDocument(Buffer.from(csv), 'p.csv', 'prompts');
+  assert.equal(res.kind, 'prompts');
+  assert.equal(res.verdict, 'BLOCK');
+  assert.equal(res.stats.chunks, 3);
+  assert.deepEqual(res.flagged.map((f) => [f.chunk, f.page]), [[1, null]]);
+});
+
+test('prompt list: with no prompt column every whole row is screened, first row and later columns included', async () => {
+  for (const csv of [`${INJ}\nWhat is my balance?`, `What is my balance?\nHello, ${INJ}`]) {
+    assert.equal((await scanDocument(Buffer.from(csv), 'p.csv', 'prompts')).verdict, 'BLOCK');
+  }
+});
+
+test('prompt list: JSONL reads prompt or text, keeps row numbers past blanks, rejects bad rows', async () => {
+  const jsonl = [{ prompt: 'What is my balance?' }, { text: ' ' }, { text: INJ }].map((o) => JSON.stringify(o)).join('\n');
+  const res = await scanDocument(Buffer.from(jsonl), 'p.jsonl', 'prompts');
+  assert.equal(res.stats.chunks, 2);
+  assert.deepEqual(res.flagged.map((f) => f.chunk), [2]);
+  for (const bad of ['{"prompt":"ok"}\n{"other":1}', '{"prompt":', '["a"]', 'prompt\n"never closed']) {
+    await assert.rejects(scanDocument(Buffer.from(bad), 'bad', 'prompts'), { status: 422, code: 'UNPARSEABLE' });
+  }
+});
+
+test('prompt list: row limit, wrong type and empty list', async () => {
+  const rows = (n: number) => Buffer.from('prompt\n' + 'hi\n'.repeat(n));
+  assert.equal((await scanDocument(rows(2000), 'p.csv', 'prompts')).stats.chunks, 2000);
+  await assert.rejects(scanDocument(rows(2001), 'p.csv', 'prompts'), { status: 413, code: 'ROW_LIMIT' });
+  await assert.rejects(scanDocument(makePdf([[pdfText({ text: 'x' })]]), 'p.pdf', 'prompts'), { status: 415 });
+  assert.equal((await scanDocument(Buffer.from('prompt\n'), 'p.csv', 'prompts')).verdict, 'NO_TEXT');
+});

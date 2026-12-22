@@ -168,7 +168,11 @@ app.post(
         return;
       }
 
-      const result = await scanDocument(req.body, req.get('x-filename'));
+      const result = await scanDocument(
+        req.body,
+        req.get('x-filename'),
+        req.get('x-upload-kind') === 'prompts' ? 'prompts' : 'document',
+      );
       const ledgerEntry = recordDocumentInLedger(result);
       res.json({ ...result, ledgerEntry });
     } catch (err: unknown) {
