@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { extractTextItems, getDocumentProxy, getMeta, inspectPages } from 'unpdf';
 
 export const LIMITS = {
@@ -47,6 +48,185 @@ export function hiddenTotal(h: HiddenSignals): number {
 
 function emptyHidden(): HiddenSignals {
   return { tinyText: 0, invisibleText: 0, whiteText: 0, offPage: 0, vanished: 0 };
+}
+
+// JSZip's internalStream exists at runtime (it is in JSZip's API docs) but jszip's .d.ts omits it.
+// Use it, not nodeStream(): destroying a nodeStream mid-read crashes the process.
+interface ZipStream {
+  on(event: 'data', cb: (chunk: Uint8Array) => void): ZipStream;
+  on(event: 'error', cb: (err: Error) => void): ZipStream;
+  on(event: 'end', cb: () => void): ZipStream;
+  pause(): ZipStream;
+  resume(): ZipStream;
+}
+
+/** Reads one zip entry as UTF-8, refusing to inflate more than maxBytes (zip-bomb guard). null when absent. */
+async function readZipEntry(zip: JSZip, name: string, maxBytes: number): Promise<string | null> {
+  const entry = zip.file(name);
+  if (!entry || entry.dir) return null;
+  return new Promise((resolve, reject) => {
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    let settled = false;
+    const stream = (entry as unknown as { internalStream(type: 'uint8array'): ZipStream }).internalStream('uint8array');
+    stream.on('data', (chunk) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > maxBytes) {
+        settled = true;
+        stream.pause();
+        reject(new ScanError(413, 'UNZIPPED_LIMIT', `${name} expands past ${maxBytes} bytes.`));
+        return;
+      }
+      parts.push(chunk);
+    });
+    stream.on('error', (err) => { if (!settled) { settled = true; reject(new ScanError(422, 'UNPARSEABLE', err.message)); } });
+    stream.on('end', () => { if (!settled) { settled = true; resolve(Buffer.concat(parts).toString('utf8')); } });
+    stream.resume();
+  });
+}
+
+function decodeXmlEntities(s: string): string {
+  return s.replace(/&(?:lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (entity) => {
+    switch (entity) {
+      case '&lt;':
+        return '<';
+      case '&gt;':
+        return '>';
+      case '&amp;':
+        return '&';
+      case '&quot;':
+        return '"';
+      case '&apos;':
+        return "'";
+      default: {
+        const code = entity.startsWith('&#x')
+          ? parseInt(entity.slice(3, -1), 16)
+          : parseInt(entity.slice(2, -1), 10);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : entity;
+      }
+    }
+  });
+}
+
+function extractRunText(xmlFragment: string): string {
+  const tokenRe = /<w:t(?:\s[^>]*[^/])?>([\s\S]*?)<\/w:t>|<w:(tab|br)(?:\s[^>]*)?(?:\/>|><\/w:\2>)/g;
+  let out = '';
+  for (const m of xmlFragment.matchAll(tokenRe)) {
+    if (m[1] !== undefined) {
+      out += decodeXmlEntities(m[1]);
+    } else if (m[2] === 'tab') {
+      out += '\t';
+    } else if (m[2] === 'br') {
+      out += '\n';
+    }
+  }
+  return out;
+}
+
+function extractDocxPart(xml: string, hidden: HiddenSignals): string {
+  const paragraphs: string[] = [];
+  for (const pMatch of xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
+    paragraphs.push(extractRunText(pMatch[0]));
+  }
+
+  for (const rMatch of xml.matchAll(/<w:r[ >][\s\S]*?<\/w:r>/g)) {
+    const runXml = rMatch[0];
+    let runText = '';
+    for (const tMatch of runXml.matchAll(/<w:t(?:\s[^>]*[^/])?>([\s\S]*?)<\/w:t>/g)) {
+      runText += decodeXmlEntities(tMatch[1]);
+    }
+    if (runText.trim() === '') continue;
+
+    const rPrMatch = runXml.match(/<w:rPr(?:\s[^>]*)?>([\s\S]*?)<\/w:rPr>/);
+    if (!rPrMatch) continue;
+    const rPr = rPrMatch[1];
+
+    const vanishMatch = rPr.match(/<w:vanish(?=\s|\/|>)(?:[^>]*?\/>|[^>]*><\/w:vanish>)/i);
+    if (vanishMatch) {
+      const valMatch = vanishMatch[0].match(/\bw:val=["']([^"']*)["']/i);
+      const val = valMatch?.[1].toLowerCase();
+      if (val === undefined || (val !== '0' && val !== 'false' && val !== 'off')) {
+        hidden.vanished += 1;
+      }
+    }
+
+    if (/<w:color\b[^>]*\bw:val=["']ffffff["']/i.test(rPr)) {
+      hidden.whiteText += 1;
+    }
+
+    const szMatch = rPr.match(/<w:sz(?=\s)[^>]*\bw:val=["'](\d+(?:\.\d+)?)["']/i);
+    if (szMatch && Number(szMatch[1]) <= 2) {
+      hidden.tinyText += 1;
+    }
+  }
+
+  return paragraphs.join('\n');
+}
+
+async function extractDocx(bytes: Buffer): Promise<ExtractedDocument> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(bytes);
+  } catch (err) {
+    throw new ScanError(422, 'UNPARSEABLE', err instanceof Error ? err.message : 'Unable to parse DOCX archive.');
+  }
+
+  const docEntry = zip.file('word/document.xml');
+  if (!docEntry || docEntry.dir) {
+    throw new ScanError(415, 'UNSUPPORTED_TYPE', 'ZIP archive is not a DOCX file.');
+  }
+
+  const headerFooterParts = Object.keys(zip.files)
+    .filter((name) => /^word\/(header|footer)\d*\.xml$/.test(name) && !zip.files[name].dir)
+    .sort();
+
+  const partNames = [
+    'word/document.xml',
+    ...headerFooterParts,
+    'word/footnotes.xml',
+    'word/endnotes.xml',
+    'word/comments.xml',
+  ];
+
+  const hidden = emptyHidden();
+  const partTexts: string[] = [];
+
+  for (const name of partNames) {
+    const xml = await readZipEntry(zip, name, LIMITS.maxUnzippedBytes);
+    if (xml === null) continue;
+    const partText = extractDocxPart(xml, hidden);
+    if (partText !== '') {
+      partTexts.push(partText);
+    }
+  }
+
+  let text = partTexts.join('\n\n');
+
+  const coreXml = await readZipEntry(zip, 'docProps/core.xml', LIMITS.maxUnzippedBytes);
+  if (coreXml !== null) {
+    const metaValues: string[] = [];
+    for (const tag of ['dc:title', 'dc:subject', 'dc:description', 'cp:keywords', 'dc:creator']) {
+      const match = coreXml.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`));
+      if (match) {
+        const value = decodeXmlEntities(match[1]).trim();
+        if (value !== '') metaValues.push(value);
+      }
+    }
+    if (metaValues.length > 0) {
+      text += `\n\n[metadata] ${metaValues.join(' | ')}`;
+    }
+  }
+
+  return {
+    type: 'docx',
+    pages: null,
+    text,
+    pageStarts: [],
+    hidden,
+  };
 }
 
 export function detectType(bytes: Buffer): DocType {
@@ -170,7 +350,7 @@ export async function extractDocument(bytes: Buffer): Promise<ExtractedDocument>
   } else if (type === 'pdf') {
     result = await extractPdf(bytes);
   } else {
-    throw new ScanError(415, 'UNSUPPORTED_TYPE', 'DOCX support arrives in Task 7');
+    result = await extractDocx(bytes);
   }
 
   if (result.text.length > LIMITS.maxChars) {
