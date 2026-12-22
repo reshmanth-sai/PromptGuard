@@ -95,6 +95,18 @@
             </span>
             <span class="nav-item-badge">AGENT</span>
           </button>
+          <button class="nav-item-btn" id="railDocsBtn" onclick="switchConsoleTab('docs')">
+            <span class="nav-item-label">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+              Document Scan
+            </span>
+            <span class="nav-item-badge">DOC</span>
+          </button>
         </div>
 
         <!-- Group: Intelligence -->
@@ -364,6 +376,15 @@
             </svg>
             Gmail Workplace Agent
           </button>
+          <button class="workspace-tab-btn" id="tabDocsBtn" onclick="switchConsoleTab('docs')">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+            Document Scan
+          </button>
         </div>
 
         <!-- 1. INGRESS CONSOLE -->
@@ -607,6 +628,42 @@
                   ENFORCE OUTBOUND ACTION
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. DOCUMENT SCAN CONSOLE -->
+        <div id="docsTab" class="tab-content">
+          <div class="prompt-console-wrapper" style="padding: 20px;">
+            <div class="egress-explainer">
+              <strong>Document Ingestion Scanner:</strong> Extracts visible, hidden, and metadata text from uploaded files in memory and screens every overlapping chunk before an AI agent reads it.
+            </div>
+
+            <div class="gmail-section">
+              <div id="docDropZone" class="doc-drop-zone" role="button" tabindex="0" aria-describedby="docLimits">
+                <p>Drop PDF, DOCX, TXT, MD, CSV or JSON here</p>
+                <label for="docFileInput" class="btn-xs">Choose files</label>
+                <span id="docLimits">10 MB per file &middot; scanned in memory, not stored</span>
+              </div>
+              <input type="file" id="docFileInput" class="sr-only" multiple accept=".pdf,.docx,.txt,.md,.csv,.json">
+            </div>
+
+            <div class="gmail-section">
+              <div class="gmail-section-header">
+                <span>Scan Results:</span>
+              </div>
+              <div id="docResultsList" class="inbox-list">
+                <div class="inbox-placeholder">Drop files above or choose files to scan documents.</div>
+              </div>
+            </div>
+
+            <div id="docPreviewBox" class="email-preview-card hidden">
+              <div class="preview-header">
+                <span id="docPreviewTitle" class="preview-title">Document</span>
+                <span id="docPreviewBadge" class="decision-callout-badge allow">CLEAN</span>
+              </div>
+              <div id="docPreviewMeta" class="preview-meta"></div>
+              <div id="docPreviewBody" class="preview-body"></div>
             </div>
           </div>
         </div>

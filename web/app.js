@@ -8,6 +8,7 @@
 let activeCanaryToken = 'ARGUS_CANARY_INIT';
 let currentBriefMarkdown = '';
 let cachedGmailInbox = [];
+const docScanResults = new Map();
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -71,42 +72,20 @@ function updateThemeToggleUI(theme) {
 
 // ── CONSOLE TAB NAVIGATION ──
 function switchConsoleTab(tab) {
-  const ingressTabBtn = document.getElementById('tabIngressBtn');
-  const egressTabBtn = document.getElementById('tabEgressBtn');
-  const gmailTabBtn = document.getElementById('tabGmailBtn');
-
-  const railIngress = document.getElementById('railIngressBtn');
-  const railEgress = document.getElementById('railEgressBtn');
-  const railGmail = document.getElementById('railGmailBtn');
-
-  const ingressContent = document.getElementById('ingressTab');
-  const egressContent = document.getElementById('egressTab');
-  const gmailContent = document.getElementById('gmailTab');
-
-  if (ingressTabBtn) ingressTabBtn.classList.remove('active');
-  if (egressTabBtn) egressTabBtn.classList.remove('active');
-  if (gmailTabBtn) gmailTabBtn.classList.remove('active');
-
-  if (railIngress) railIngress.classList.remove('active');
-  if (railEgress) railEgress.classList.remove('active');
-  if (railGmail) railGmail.classList.remove('active');
-
-  if (ingressContent) ingressContent.classList.remove('active');
-  if (egressContent) egressContent.classList.remove('active');
-  if (gmailContent) gmailContent.classList.remove('active');
-
-  if (tab === 'ingress') {
-    if (ingressTabBtn) ingressTabBtn.classList.add('active');
-    if (railIngress) railIngress.classList.add('active');
-    if (ingressContent) ingressContent.classList.add('active');
-  } else if (tab === 'egress') {
-    if (egressTabBtn) egressTabBtn.classList.add('active');
-    if (railEgress) railEgress.classList.add('active');
-    if (egressContent) egressContent.classList.add('active');
-  } else if (tab === 'gmail') {
-    if (gmailTabBtn) gmailTabBtn.classList.add('active');
-    if (railGmail) railGmail.classList.add('active');
-    if (gmailContent) gmailContent.classList.add('active');
+  const tabs = ['ingress', 'egress', 'gmail', 'docs'];
+  for (const t of tabs) {
+    const T = t[0].toUpperCase() + t.slice(1);
+    for (const id of [`tab${T}Btn`, `rail${T}Btn`, `${t}Tab`]) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('active');
+    }
+  }
+  if (tabs.includes(tab)) {
+    const T = tab[0].toUpperCase() + tab.slice(1);
+    for (const id of [`tab${T}Btn`, `rail${T}Btn`, `${tab}Tab`]) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('active');
+    }
   }
 }
 
@@ -760,6 +739,219 @@ async function evaluateGmailEgress() {
   }
 }
 
+// ── DOCUMENT SCAN CONSOLE ──
+async function scanDocumentFiles(fileList) {
+  const files = Array.from(fileList || []);
+  const list = document.getElementById('docResultsList');
+  if (!list || files.length === 0) return;
+
+  const placeholder = list.querySelector('.inbox-placeholder');
+  if (placeholder) placeholder.remove();
+
+  const scanningLine = document.getElementById('scanningLine');
+  if (scanningLine) scanningLine.classList.add('active');
+
+  try {
+    for (const file of files) {
+      const row = document.createElement('div');
+      row.className = 'inbox-item';
+
+      const top = document.createElement('div');
+      top.className = 'inbox-subject';
+      top.style.display = 'flex';
+      top.style.justifyContent = 'space-between';
+      top.style.alignItems = 'center';
+
+      const nameEl = document.createElement('span');
+      nameEl.textContent = file.name;
+
+      const statusBadge = document.createElement('span');
+      statusBadge.className = 'decision-callout-badge';
+      statusBadge.style.fontSize = '9px';
+      statusBadge.textContent = 'Scanning…';
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'inbox-snippet mono';
+      metaEl.textContent = 'Scanning…';
+
+      top.appendChild(nameEl);
+      top.appendChild(statusBadge);
+      row.appendChild(top);
+      row.appendChild(metaEl);
+      list.appendChild(row);
+
+      if (file.size > 10 * 1024 * 1024) {
+        row.classList.add('threat');
+        statusBadge.className = 'decision-callout-badge block';
+        statusBadge.textContent = 'FILE_TOO_LARGE';
+        metaEl.textContent = 'FILE_TOO_LARGE: File exceeds 10 MB limit.';
+        continue;
+      }
+
+      try {
+        const res = await apiFetch('/documents/scan', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Filename': encodeURIComponent(file.name),
+          },
+          body: file,
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          row.classList.add('threat');
+          statusBadge.className = 'decision-callout-badge block';
+          const errCode = data?.error || `HTTP_${res.status}`;
+          const errMessage = data?.message || `Request failed with HTTP ${res.status}`;
+          statusBadge.textContent = errCode;
+          metaEl.textContent = `${errCode}: ${errMessage}`;
+          continue;
+        }
+
+        docScanResults.set(data.documentId, data);
+
+        const isClean = data.verdict === 'CLEAN';
+        if (!isClean) row.classList.add('threat');
+        statusBadge.className = `decision-callout-badge ${isClean ? 'allow' : 'block'}`;
+        statusBadge.textContent = data.verdict;
+
+        const pagesText = data.pages === null || data.pages === undefined ? '–' : String(data.pages);
+        const hiddenSum = Object.values(data.hidden || {}).reduce((acc, n) => acc + Number(n || 0), 0);
+        const hiddenText = hiddenSum > 0 ? 'yes' : 'no';
+        metaEl.textContent = `${pagesText} pages · flagged ${data.flagged.length}/${data.stats.chunks} · hidden ${hiddenText} · ${data.stats.latencyMs} ms`;
+
+        row.tabIndex = 0;
+        row.addEventListener('click', () => inspectDocument(data.documentId));
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            inspectDocument(data.documentId);
+          }
+        });
+      } catch (err) {
+        row.classList.add('threat');
+        statusBadge.className = 'decision-callout-badge block';
+        statusBadge.textContent = 'SCAN_FAILED';
+        metaEl.textContent = `SCAN_FAILED: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+  } finally {
+    if (scanningLine) scanningLine.classList.remove('active');
+    loadLedger();
+  }
+}
+
+function inspectDocument(documentId) {
+  const result = docScanResults.get(documentId);
+  if (!result) return;
+
+  const box = document.getElementById('docPreviewBox');
+  const title = document.getElementById('docPreviewTitle');
+  const badge = document.getElementById('docPreviewBadge');
+  const meta = document.getElementById('docPreviewMeta');
+  const body = document.getElementById('docPreviewBody');
+
+  if (box) box.classList.remove('hidden');
+  if (title) title.textContent = result.filename;
+  if (badge) {
+    const isClean = result.verdict === 'CLEAN';
+    badge.className = `decision-callout-badge ${isClean ? 'allow' : 'block'}`;
+    badge.textContent = result.verdict;
+  }
+  if (meta) {
+    meta.textContent = `${result.type} · ${result.pages ?? '–'} pages · sha256 ${result.sha256.slice(0, 12)}…`;
+  }
+
+  if (body) {
+    body.textContent = '';
+
+    const nonZeroHidden = Object.entries(result.hidden || {}).filter(([, count]) => Number(count) > 0);
+    if (nonZeroHidden.length > 0) {
+      const hiddenLine = document.createElement('div');
+      hiddenLine.className = 'doc-hidden-summary';
+      hiddenLine.textContent = `Hidden signals: ${nonZeroHidden.map(([key, count]) => `${key}: ${count}`).join(', ')}`;
+      body.appendChild(hiddenLine);
+    }
+
+    for (const item of result.flagged || []) {
+      const chunkWrap = document.createElement('div');
+      chunkWrap.className = 'doc-flagged-chunk';
+
+      const heading = document.createElement('div');
+      heading.className = 'doc-flagged-heading';
+      const layersLabel = item.layers && item.layers.length > 0
+        ? item.layers.join(' · ')
+        : `score ${item.score.toFixed(2)}`;
+      heading.textContent = `Page ${item.page ?? '–'} · chunk ${item.chunk + 1} · ${layersLabel}`;
+
+      const excerptBlock = document.createElement('pre');
+      excerptBlock.className = 'doc-flagged-excerpt';
+      excerptBlock.textContent = item.excerpt;
+
+      chunkWrap.appendChild(heading);
+      chunkWrap.appendChild(excerptBlock);
+      body.appendChild(chunkWrap);
+    }
+
+    if (nonZeroHidden.length === 0 && (!result.flagged || result.flagged.length === 0)) {
+      const emptyNote = document.createElement('div');
+      emptyNote.textContent = result.verdict === 'NO_TEXT'
+        ? 'No extractable text found in document.'
+        : 'No adversarial chunks or hidden signals detected.';
+      body.appendChild(emptyNote);
+    }
+  }
+
+  if (result.worstReport) {
+    renderScreeningResult(result.worstReport);
+  }
+}
+
+function initDocumentUpload() {
+  const dropZone = document.getElementById('docDropZone');
+  const fileInput = document.getElementById('docFileInput');
+  if (!dropZone || !fileInput) return;
+
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+
+  dropZone.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget || !dropZone.contains(e.relatedTarget)) {
+      dropZone.classList.remove('drag-over');
+    }
+  });
+
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    if (e.dataTransfer?.files?.length) {
+      scanDocumentFiles(e.dataTransfer.files);
+    }
+  });
+
+  dropZone.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('label')) return;
+    fileInput.click();
+  });
+
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files?.length) {
+      scanDocumentFiles(fileInput.files);
+    }
+    fileInput.value = '';
+  });
+}
+
 // ── AUTONOMOUS RED TEAM WAVE ──
 async function launchRedTeamWave() {
   const waveBtn = document.getElementById('redteamWaveBtn');
@@ -1037,6 +1229,7 @@ document.querySelectorAll('.posture-btn').forEach(btn => {
 
 // Textarea Input Event for Gutter Sync
 document.getElementById('instructionInput')?.addEventListener('input', syncEditorGutter);
+initDocumentUpload();
 
 // Initial Load Setup
 window.addEventListener('DOMContentLoaded', () => {

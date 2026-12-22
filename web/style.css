@@ -1607,6 +1607,85 @@ html, body {
   margin-bottom: 18px;
 }
 
+/* ── DOCUMENT SCAN CONSOLE ── */
+.doc-drop-zone {
+  border: 1px dashed var(--border-hairline);
+  background: var(--bg-subtle);
+  padding: 28px;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+  transition: border-color 120ms ease-out, background 120ms ease-out;
+}
+
+.doc-drop-zone.drag-over,
+.doc-drop-zone:hover {
+  border-color: var(--border-active);
+  background: var(--bg-hover);
+}
+
+.doc-drop-zone:focus-visible {
+  outline: 2px solid var(--border-active);
+  outline-offset: 2px;
+}
+
+#docLimits {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.doc-hidden-summary {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--state-warning);
+  margin-bottom: 10px;
+}
+
+.doc-flagged-chunk {
+  margin-bottom: 12px;
+}
+
+.doc-flagged-chunk:last-child {
+  margin-bottom: 0;
+}
+
+.doc-flagged-heading {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--state-breach);
+  margin-bottom: 4px;
+}
+
+.doc-flagged-excerpt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .email-preview-card.hidden {
   display: none;
 }
