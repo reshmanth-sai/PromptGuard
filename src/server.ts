@@ -6,6 +6,7 @@
 
 import express, { Request, Response } from 'express';
 import cors from 'cors';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -37,6 +38,22 @@ app.use(express.json());
 app.use(express.static(path.resolve(__dirname, '../web')));
 
 /**
+ * Constant-time comparison of a candidate key against the expected admin key.
+ */
+export function keyMatches(provided: string | undefined, expected: string): boolean {
+  if (provided === undefined) {
+    return false;
+  }
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  // timingSafeEqual throws on unequal buffer lengths.
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
  * Access Control Middleware for Administrative Endpoints
  */
 function requireAdminAuth(req: Request, res: Response, next: () => void) {
@@ -46,7 +63,7 @@ function requireAdminAuth(req: Request, res: Response, next: () => void) {
     (req.headers.authorization ? req.headers.authorization.replace(/^Bearer\s+/i, '') : undefined);
 
   if (ADMIN_API_KEY) {
-    if (!providedKey || providedKey !== ADMIN_API_KEY) {
+    if (!providedKey || !keyMatches(providedKey, ADMIN_API_KEY)) {
       res.status(401).json({
         error: 'UNAUTHORIZED',
         message: 'This administrative operation requires a valid admin key via X-Admin-Key or Authorization header.'
