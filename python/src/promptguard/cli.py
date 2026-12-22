@@ -63,6 +63,10 @@ def main():
     forensic_parser = subparsers.add_parser("forensic", help="Export OWASP Top 10 incident brief for a ledger record")
     forensic_parser.add_argument("id", help="Ledger record ID (e.g. SCR-xxx or EGR-xxx)")
 
+    # 7. scan-doc command
+    scan_doc_parser = subparsers.add_parser("scan-doc", help="Scan a PDF, DOCX, or text document for prompt injection")
+    scan_doc_parser.add_argument("path", help="Path to the document file to scan")
+
     args = parser.parse_args()
     client = PromptGuardClient(base_url=args.url, operator_secret=args.secret)
 
@@ -139,6 +143,15 @@ def main():
             print(json.dumps(report, indent=2))
         except Exception as e:
             print(f"Error fetching forensic brief: {e}", file=sys.stderr)
+            sys.exit(2)
+
+    elif args.command == "scan-doc":
+        try:
+            result = client.scan_document(args.path)
+            print(json.dumps(result, indent=2))
+            sys.exit(0 if result.get("verdict") == "CLEAN" else 1)
+        except Exception as e:
+            print(f"Error scanning document: {e}", file=sys.stderr)
             sys.exit(2)
 
 

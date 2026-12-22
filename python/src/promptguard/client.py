@@ -7,6 +7,7 @@ import os
 import json
 import urllib.request
 import urllib.error
+import urllib.parse
 from typing import Dict, Any, Optional, Callable, Union
 
 from .models import (
@@ -50,54 +51,95 @@ class PromptGuardClient:
         self.fallback_to_local_enclave = fallback_to_local_enclave
         self._local_enclave = default_enclave
 
-    def _post(self, endpoint: str, body: Dict[str, Any], headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        """Performs an HTTP POST request using standard library urllib."""
+    def _request_json(
+        self,
+        method: str,
+        endpoint: str,
+        data: Optional[bytes] = None,
+        headers: Optional[Dict[str, str]] = None,
+    ) -> Dict[str, Any]:
+        """Executes an HTTP request with auth headers and shared HTTPError handling."""
         url = f"{self.base_url}{endpoint}"
-        data = json.dumps(body).encode("utf-8")
-        req_headers = {"Content-Type": "application/json"}
+        req_headers: Dict[str, str] = {}
         if self.api_key:
             req_headers["X-Admin-Key"] = self.api_key
             req_headers["Authorization"] = f"Bearer {self.api_key}"
         if headers:
             req_headers.update(headers)
 
-        req = urllib.request.Request(url, data=data, headers=req_headers, method="POST")
+        req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            raw = e.read().decode("utf-8")
+            raw = e.read().decode("utf-8", errors="replace")
             try:
                 err_json = json.loads(raw)
+            except json.JSONDecodeError:
+                raise PromptGuardSecurityException(f"HTTP {e.code}: {e.reason}") from e
+            if isinstance(err_json, dict):
                 raise PromptGuardSecurityException(
                     message=err_json.get("error", f"HTTP {e.code}: {e.reason}"),
                     details=err_json
                 ) from e
-            except json.JSONDecodeError:
-                raise PromptGuardSecurityException(f"HTTP {e.code}: {e.reason}") from e
+            raise PromptGuardSecurityException(f"HTTP {e.code}: {e.reason}") from e
+
+    def _post(self, endpoint: str, body: Dict[str, Any], headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        """Performs an HTTP POST request using standard library urllib."""
+        data = json.dumps(body).encode("utf-8")
+        req_headers = {"Content-Type": "application/json"}
+        if headers:
+            req_headers.update(headers)
+        return self._request_json("POST", endpoint, data=data, headers=req_headers)
+
+    def _post_bytes(self, endpoint: str, data: bytes, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        """Performs an HTTP POST request with raw bytes using standard library urllib."""
+        req_headers = {"Content-Type": "application/octet-stream"}
+        if headers:
+            req_headers.update(headers)
+        return self._request_json("POST", endpoint, data=data, headers=req_headers)
 
     def _get(self, endpoint: str) -> Dict[str, Any]:
         """Performs an HTTP GET request using standard library urllib."""
-        url = f"{self.base_url}{endpoint}"
-        req_headers = {"Accept": "application/json"}
-        if self.api_key:
-            req_headers["X-Admin-Key"] = self.api_key
-            req_headers["Authorization"] = f"Bearer {self.api_key}"
+        return self._request_json("GET", endpoint, headers={"Accept": "application/json"})
 
-        req = urllib.request.Request(url, headers=req_headers, method="GET")
+    def scan_document(
+        self,
+        data: Union[bytes, str, os.PathLike],
+        filename: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Screen a PDF, DOCX, or text document via POST /documents/scan.
+        Reads from disk when given a path and fails closed if the firewall is unreachable.
+        """
+        if isinstance(data, (str, os.PathLike)):
+            file_path = os.fspath(data)
+            with open(file_path, "rb") as f:
+                raw_bytes = f.read()
+            default_name = os.path.basename(os.fsdecode(file_path)) or "upload"
+        elif isinstance(data, (bytes, bytearray, memoryview)):
+            raw_bytes = bytes(data)
+            default_name = "upload"
+        else:
+            raise TypeError("data must be bytes, str, or os.PathLike")
+
+        resolved_name = filename if filename is not None else default_name
+        if not resolved_name:
+            resolved_name = default_name
+
+        headers = {
+            "Content-Type": "application/octet-stream",
+            "X-Filename": urllib.parse.quote(resolved_name),
+        }
+
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            raw = e.read().decode("utf-8")
-            try:
-                err_json = json.loads(raw)
-                raise PromptGuardSecurityException(
-                    message=err_json.get("error", f"HTTP {e.code}: {e.reason}"),
-                    details=err_json
+            return self._post_bytes("/documents/scan", raw_bytes, headers=headers)
+        except (urllib.error.URLError, ConnectionRefusedError, OSError) as e:
+            if self.fail_closed:
+                raise PromptGuardUnavailableException(
+                    f"PromptGuard firewall unreachable at {self.base_url}. Document screening halted in fail-closed state: {e}"
                 ) from e
-            except json.JSONDecodeError:
-                raise PromptGuardSecurityException(f"HTTP {e.code}: {e.reason}") from e
+            raise e
 
     def screen(
         self,
