@@ -1,0 +1,11 @@
+{
+  "name": "promptguard",
+  "owner": { "name": "Reshmanth" },
+  "plugins": [
+    {
+      "name": "promptguard",
+      "source": "./integrations/claude-code",
+      "description": "Screens tool results for prompt injection, with a panel you can hide."
+    }
+  ]
+}
