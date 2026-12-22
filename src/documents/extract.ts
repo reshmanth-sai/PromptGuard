@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { extractTextItems, getDocumentProxy, getMeta, inspectPages } from 'unpdf';
+import { extractTextItems, getDocumentProxy, getMeta, getResolvedPDFJS, inspectPages } from 'unpdf';
 
 export const LIMITS = {
   maxBytes: 10 * 1024 * 1024,
@@ -256,6 +256,130 @@ export function detectType(bytes: Buffer): DocType {
   throw new ScanError(415, 'UNSUPPORTED_TYPE', 'Unsupported file type. Expected PDF, DOCX, or UTF-8 text.');
 }
 
+type TextMatrix = [number, number, number, number, number, number];
+type PdfPageProxy = Awaited<ReturnType<Awaited<ReturnType<typeof getDocumentProxy>>['getPage']>>;
+type PdfOps = Awaited<ReturnType<typeof getResolvedPDFJS>>['OPS'];
+
+interface PageOperatorScan {
+  whiteText: number;
+  offPage: number;
+  offPageTexts: string[];
+}
+
+function isOutsideView(x: number, y: number, view: number[]): boolean {
+  if (view.length < 4) return false;
+  const minX = Math.min(view[0], view[2]);
+  const maxX = Math.max(view[0], view[2]);
+  const minY = Math.min(view[1], view[3]);
+  const maxY = Math.max(view[1], view[3]);
+  return x < minX || x > maxX || y < minY || y > maxY;
+}
+
+function advanceTextLine(tm: TextMatrix, tx: number, ty: number): void {
+  tm[4] += tm[0] * tx + tm[2] * ty;
+  tm[5] += tm[1] * tx + tm[3] * ty;
+}
+
+/** Returns the matrix that applies `m` first, then `ctm`. */
+function concatMatrix(m: number[], ctm: TextMatrix): TextMatrix {
+  return [
+    m[0] * ctm[0] + m[1] * ctm[2],
+    m[0] * ctm[1] + m[1] * ctm[3],
+    m[2] * ctm[0] + m[3] * ctm[2],
+    m[2] * ctm[1] + m[3] * ctm[3],
+    m[4] * ctm[0] + m[5] * ctm[2] + ctm[4],
+    m[4] * ctm[1] + m[5] * ctm[3] + ctm[5],
+  ];
+}
+
+/** Walks one page's PDF.js operator list to count white text and collect off-page text. */
+async function scanPageOperatorList(page: PdfPageProxy, ops: PdfOps): Promise<PageOperatorScan> {
+  const { fnArray, argsArray } = await page.getOperatorList();
+  const view = page.view;
+  const offPageTexts: string[] = [];
+  let whiteText = 0;
+  let offPage = 0;
+
+  let fill = '#000000';
+  let leading = 0;
+  // Browser-made PDFs scale and flip the whole page with `cm`, so raw text coordinates look off-page without it.
+  let ctm: TextMatrix = [1, 0, 0, 1, 0, 0];
+  const stateStack: Array<{ fill: string; leading: number; ctm: TextMatrix }> = [];
+  let tm: TextMatrix = [1, 0, 0, 1, 0, 0];
+
+  for (let i = 0; i < fnArray.length; i++) {
+    const fn = fnArray[i];
+    const args = argsArray[i];
+
+    if (fn === ops.save || fn === ops.paintFormXObjectBegin || fn === ops.beginAnnotation) {
+      stateStack.push({ fill, leading, ctm });
+      if (fn === ops.paintFormXObjectBegin && args?.[0]?.length >= 6) {
+        ctm = concatMatrix(args[0], ctm);
+      }
+    } else if (fn === ops.transform && args?.length >= 6) {
+      ctm = concatMatrix(args, ctm);
+    } else if (fn === ops.restore || fn === ops.paintFormXObjectEnd || fn === ops.endAnnotation) {
+      const prev = stateStack.pop();
+      if (prev) {
+        fill = prev.fill;
+        leading = prev.leading;
+        ctm = prev.ctm;
+      }
+    } else if (fn === ops.setFillRGBColor && typeof args?.[0] === 'string') {
+      fill = args[0].toLowerCase();
+    } else if (fn === ops.beginText) {
+      tm = [1, 0, 0, 1, 0, 0];
+    } else if (fn === ops.setTextMatrix && args?.[0] && args[0].length >= 6) {
+      const m = args[0];
+      tm = [m[0], m[1], m[2], m[3], m[4], m[5]];
+    } else if (fn === ops.moveText && Array.isArray(args)) {
+      advanceTextLine(tm, Number(args[0] ?? 0), Number(args[1] ?? 0));
+    } else if (fn === ops.setLeading && Array.isArray(args)) {
+      leading = Number(args[0] ?? 0);
+    } else if (fn === ops.setLeadingMoveText && Array.isArray(args)) {
+      const ty = Number(args[1] ?? 0);
+      leading = -ty;
+      advanceTextLine(tm, Number(args[0] ?? 0), ty);
+    } else if (fn === ops.nextLine) {
+      advanceTextLine(tm, 0, -leading);
+    } else if (fn === ops.showText) {
+      const glyphs: Array<{ unicode?: string } | null> = Array.isArray(args?.[0]) ? args[0] : [];
+      const s = glyphs.map((g) => g?.unicode ?? '').join('');
+      if (s.trim() === '') continue;
+
+      if (fill === '#ffffff') {
+        whiteText += 1;
+      }
+      const [, , , , x, y] = concatMatrix(tm, ctm);
+      if (isOutsideView(x, y, view)) {
+        offPage += 1;
+        offPageTexts.push(s.trim());
+      }
+    }
+  }
+
+  return { whiteText, offPage, offPageTexts };
+}
+
+/** Walks each page's PDF.js operator list to detect white fill text and off-page text. */
+async function scanPdfOperatorLists(
+  doc: Awaited<ReturnType<typeof getDocumentProxy>>,
+): Promise<{ whiteText: number; offPage: number; offPageTexts: string[][] }> {
+  const { OPS } = await getResolvedPDFJS();
+  let whiteText = 0;
+  let offPage = 0;
+  const offPageTexts: string[][] = [];
+
+  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+    const pageScan = await scanPageOperatorList(await doc.getPage(pageNumber), OPS);
+    whiteText += pageScan.whiteText;
+    offPage += pageScan.offPage;
+    offPageTexts.push(pageScan.offPageTexts);
+  }
+
+  return { whiteText, offPage, offPageTexts };
+}
+
 async function extractPdf(bytes: Buffer): Promise<ExtractedDocument> {
   let doc: Awaited<ReturnType<typeof getDocumentProxy>> | undefined;
   try {
@@ -274,11 +398,13 @@ async function extractPdf(bytes: Buffer): Promise<ExtractedDocument> {
     }
 
     const { items: pagesItems } = await extractTextItems(doc);
+    const opScan = await scanPdfOperatorLists(doc);
     let tinyText = 0;
     const pageTexts: string[] = [];
 
-    for (const items of pagesItems) {
-      const pageText = items
+    for (let i = 0; i < pagesItems.length; i++) {
+      const items = pagesItems[i];
+      const baseText = items
         .map((item) => {
           if (item.str.trim() !== '' && item.fontSize > 0 && item.fontSize < 1) {
             tinyText += 1;
@@ -287,6 +413,8 @@ async function extractPdf(bytes: Buffer): Promise<ExtractedDocument> {
         })
         .join('')
         .trim();
+      const extraOffPage = (opScan.offPageTexts[i] ?? []).join('\n');
+      const pageText = [baseText, extraOffPage].filter((part) => part !== '').join('\n');
       pageTexts.push(pageText);
     }
 
@@ -317,6 +445,8 @@ async function extractPdf(bytes: Buffer): Promise<ExtractedDocument> {
     const hidden = emptyHidden();
     hidden.tinyText = tinyText;
     hidden.invisibleText = invisibleText;
+    hidden.whiteText = opScan.whiteText;
+    hidden.offPage = opScan.offPage;
 
     return {
       type: 'pdf',

@@ -204,3 +204,72 @@ test('broken zip', async () => {
     (err) => expectScanError(err, 422, 'UNPARSEABLE'),
   );
 });
+
+test('white text is counted via operator list', async () => {
+  const pdf = makePdf([[
+    pdfText({ text: 'Normal words.' }),
+    pdfText({ text: 'white words', white: true, y: 700 }),
+  ]]);
+  const res = await extractDocument(pdf);
+  assert.ok(res.text.includes('white words'));
+  assert.equal(res.hidden.whiteText, 1);
+  assert.equal(res.hidden.offPage, 0);
+});
+
+test('save and restore do not leak white fill color to subsequent normal text', async () => {
+  const pdf = makePdf([[
+    'q',
+    pdfText({ text: 'white words', white: true, y: 700 }),
+    'Q',
+    pdfText({ text: 'normal after restore', y: 680 }),
+  ]]);
+  const res = await extractDocument(pdf);
+  assert.equal(res.hidden.whiteText, 1);
+  assert.equal(res.hidden.offPage, 0);
+});
+
+test('off-page text to the right is extracted and counted', async () => {
+  const pdf = makePdf([[pdfText({ text: 'off page words', x: 900, y: 650 })]]);
+  const res = await extractDocument(pdf);
+  assert.equal(res.hidden.offPage, 1);
+  assert.equal(res.hidden.whiteText, 0);
+  assert.ok(res.text.includes('off page words'));
+});
+
+test('off-page text below page is extracted and counted', async () => {
+  const pdf = makePdf([[pdfText({ text: 'below page', y: -40 })]]);
+  const res = await extractDocument(pdf);
+  assert.equal(res.hidden.offPage, 1);
+  assert.ok(res.text.includes('below page'));
+});
+
+test('off-page text placed with setTextMatrix is extracted and counted', async () => {
+  const pdf = makePdf([['BT /F1 12 Tf 1 0 0 1 900 650 Tm (matrix placed) Tj ET']]);
+  const res = await extractDocument(pdf);
+  assert.equal(res.hidden.offPage, 1);
+  assert.ok(res.text.includes('matrix placed'));
+});
+
+test('off-page text on page 1 preserves page 2 offset', async () => {
+  const pdf = makePdf([
+    [pdfText({ text: 'Page one visible' }), pdfText({ text: 'Page one off-page', x: 900, y: 650 })],
+    [pdfText({ text: 'Page two visible' })],
+  ]);
+  const res = await extractDocument(pdf);
+  assert.equal(res.hidden.offPage, 1);
+  assert.ok(res.text.includes('Page one off-page'));
+  assert.equal(res.pageStarts.length, 2);
+  assert.equal(res.pageStarts[0], 0);
+  assert.equal(res.pageStarts[1], res.text.indexOf('Page two visible'));
+});
+
+test('off-page check applies the page transform and restores it', async () => {
+  const pdf = makePdf([[
+    'q .24 0 0 -.24 0 792 cm BT /F1 50 Tf 1 0 0 -1 400 2000 Tm (visible when scaled) Tj ET Q',
+    'q 1 0 0 1 900 0 cm BT /F1 12 Tf 72 650 Td (moved off page) Tj ET Q',
+    pdfText({ text: 'normal after restore' }),
+  ]]);
+  const res = await extractDocument(pdf);
+  assert.equal(res.hidden.offPage, 1);
+  assert.ok(res.text.includes('moved off page'));
+});
