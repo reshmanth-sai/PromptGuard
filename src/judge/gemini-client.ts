@@ -1,10 +1,11 @@
 /**
- * LLM-as-a-Judge Client (Gemini 2.5/1.5 Flash)
+ * LLM-as-a-Judge Client (Gemini Flash-Lite)
  * Invoked primarily on ambiguous band requests to keep latency and API cost low.
  * Features a local deterministic evaluator fallback so the demo never fails offline.
  */
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GEMINI_MODEL } from './document-judge.js';
 import { ARGUS_JUDGE_SYSTEM_PROMPT, buildJudgeUserPrompt } from './judge-prompt.js';
 
 export interface JudgeVerdict {
@@ -125,7 +126,7 @@ export class GeminiJudge {
     if (this.isConfigured && this.client) {
       try {
         const model = this.client.getGenerativeModel({
-          model: 'gemini-2.5-flash',
+          model: GEMINI_MODEL,
           systemInstruction: ARGUS_JUDGE_SYSTEM_PROMPT,
           generationConfig: {
             responseMimeType: 'application/json',

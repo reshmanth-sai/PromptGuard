@@ -280,13 +280,13 @@ interface PageOperatorScan {
   offPageTexts: string[];
 }
 
-function isOutsideView(x: number, y: number, view: number[]): boolean {
+function isOutsideView(x: number, y: number, view: number[], margin = 0): boolean {
   if (view.length < 4) return false;
   const minX = Math.min(view[0], view[2]);
   const maxX = Math.max(view[0], view[2]);
   const minY = Math.min(view[1], view[3]);
   const maxY = Math.max(view[1], view[3]);
-  return x < minX || x > maxX || y < minY || y > maxY;
+  return x < minX - margin || x > maxX + margin || y < minY - margin || y > maxY + margin;
 }
 
 function advanceTextLine(tm: TextMatrix, tx: number, ty: number): void {
@@ -409,7 +409,8 @@ async function scanPageOperatorList(page: PdfPageProxy, ops: PdfOps): Promise<Pa
         whiteText += 1;
       }
       if (isOutsideView(x, y, view)) {
-        offPage += 1;
+        // Letter tails (g, p, y) of a line cut by a page break poke out a little: read them, but they are not hidden.
+        if (isOutsideView(x, y, view, 4)) offPage += 1;
         offPageTexts.push(s.trim());
       }
     }

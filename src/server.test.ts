@@ -88,3 +88,25 @@ test('keyMatches handles undefined, unequal byte lengths, equal-length mismatche
   assert.equal(keyMatches('é', 'ab'), false);
   assert.equal(keyMatches('secret', 'secret'), true);
 });
+
+test('X-AI-Check: off keeps a document away from Gemini', async () => {
+  const { documentJudge } = await import('./judge/document-judge.js');
+  const { check, isEnabled } = documentJudge;
+  let calls = 0;
+  documentJudge.isEnabled = () => true;
+  documentJudge.check = async () => { calls++; return { attack: false, quote: '' }; };
+  const { port } = server.address() as AddressInfo;
+  const scan = async (headers: Record<string, string>) => (await fetch(`http://localhost:${port}/documents/scan`, {
+    method: 'POST', body: 'A normal letter.',
+    headers: { 'X-Admin-Key': 'test-admin-key', 'Content-Type': 'application/octet-stream', ...headers },
+  })).json() as Promise<any>;
+  try {
+    assert.equal((await scan({ 'X-AI-Check': 'off' })).aiCheck, 'off');
+    assert.equal(calls, 0);
+    assert.equal((await scan({})).aiCheck, 'done');
+    assert.equal(calls, 1);
+    assert.equal(((await (await fetch(`http://localhost:${port}/policy`)).json()) as any).geminiDocumentScan, true);
+  } finally {
+    Object.assign(documentJudge, { check, isEnabled });
+  }
+});

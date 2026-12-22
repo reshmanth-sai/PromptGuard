@@ -45,7 +45,7 @@ User Prompt / Retrieved RAG / Tool Output
    ↓
 4. Stage 3: Semantic Canary Tripwire    Inspects boundary tokens to detect unauthorized system prompt leakage
    ↓
-5. Stage 4: Ambiguous-Band LLM Judge    Selectively dispatches borderline scores to Gemini 2.5 Flash (or local fallback)
+5. Stage 4: Ambiguous-Band LLM Judge    Selectively dispatches borderline scores to Gemini Flash-Lite (or local fallback)
    ↓
 [ IN-MEMORY SIGNATURE CACHING ]         Novel patterns flagged by Judge are cached into active regex and vector lists
    ↓
@@ -66,7 +66,7 @@ User Prompt / Retrieved RAG / Tool Output
 - **Stage 1: Fast Heuristics & Entropy (`src/heuristics/matcher.ts`, `src/heuristics/patterns.ts`, `src/heuristics/entropy.ts`):** Pattern matching across instruction override, system exfiltration, roleplay/DAN jailbreaks, authority hijacking, delimiter injection, and domain loan bypass. Evaluates Shannon entropy and punctuation density on prompt tails to detect adversarial token clusters (e.g., GCG suffixes).
 - **Stage 2: Embedding Bank & Vector Similarity (`src/embeddings/bank.ts`, `src/embeddings/embedder.ts`):** Compares incoming text with 31 curated seed attack vectors. Similarity never blocks by itself: it strengthens a rule match or sends the text to the judge. By default, utilizes a deterministic 128-dimensional N-Gram TF-IDF vectorizer for sub-millisecond local execution without native binary dependencies. Supports 384-dimensional neural embeddings via `@xenova/transformers` (`all-MiniLM-L6-v2`) when `USE_NEURAL_EMBEDDINGS=true` is set.
 - **Stage 3: Semantic Canary Tripwire (`src/heuristics/canary.ts`):** Injects session-unique boundary tokens (`<<<PROMPTGUARD_BOUNDARY_START:canary>>>`) into prompt templates and evaluates incoming queries or tool outputs for delimiter tampering or canary token leakage.
-- **Stage 4: Ambiguous-Band LLM Judge (`src/judge/gemini-client.ts`):** When the composite risk score falls into the ambiguous band (0.35 to 0.70 in balanced posture), or similarity alone is above its lower edge, requests are routed to Gemini 2.5 Flash via `@google/generative-ai`. If `GEMINI_API_KEY` is not set, a deterministic local rule evaluator serves as an offline fallback.
+- **Stage 4: Ambiguous-Band LLM Judge (`src/judge/gemini-client.ts`):** When the composite risk score falls into the ambiguous band (0.35 to 0.70 in balanced posture), or similarity alone is above its lower edge, requests are routed to Gemini Flash-Lite via `@google/generative-ai`. If `GEMINI_API_KEY` is not set, a deterministic local rule evaluator serves as an offline fallback.
 - **In-Memory Signature Caching (`src/scorer.ts:180-204`):** When the Judge detects an exploit on an ambiguous query, the extracted pattern string is prepended in-memory to active regex patterns and added to the in-memory vector bank for the duration of the process session.
 
 ### Egress Boundary Details
@@ -225,7 +225,7 @@ flowchart TD
         L3 --> Fusion{Multi-Signal Fusion}
         Fusion -->|Confident Block| Block[Verdict: BLOCK]
         Fusion -->|Confident Allow| Allow[Verdict: ALLOW]
-        Fusion -->|Ambiguous Band| L4[Layer 4: Gemini 2.5 Flash / Local Fallback]
+        Fusion -->|Ambiguous Band| L4[Layer 4: Gemini Flash-Lite / Local Fallback]
         L4 -->|Novel Pattern| Cache[In-Memory Signature Caching]
         Cache --> L1
         Cache --> L2
@@ -289,7 +289,7 @@ flowchart TD
 | **Ingress Firewall** | Custom Normalizer, Regex Patterns, Shannon Entropy | Zero-width character stripping, homoglyph mapping, base64/hex decoding, entropy tail analysis (`src/heuristics/`) |
 | **Document Scan** | `unpdf`, `jszip` | Magic-byte type detection, PDF/DOCX/text extraction, hidden-content signals, two-pass chunked screening (`src/documents/`) |
 | **Vector Embeddings** | Deterministic N-Gram TF-IDF Vectorizer, `@xenova/transformers` | 128-dim hash vectorizer (default fallback); optional 384-dim `all-MiniLM-L6-v2` (`USE_NEURAL_EMBEDDINGS=true`) (`src/embeddings/`) |
-| **LLM Judge** | `@google/generative-ai`, Gemini 2.5 Flash | Ambiguous-band classification; falls back to deterministic local rule evaluator when API key is unset (`src/judge/`) |
+| **LLM Judge** | `@google/generative-ai`, Gemini Flash-Lite | Ambiguous-band classification; falls back to deterministic local rule evaluator when API key is unset (`src/judge/`) |
 | **Egress Enclave** | TypeScript Invariant Engine | Parameter taint policy checks and financial limit enforcement (`src/enclave/tool-invariant.ts`) |
 | **Cryptographic Authority** | Node.js `crypto`, Python `hmac` / `hashlib` | HMAC-SHA256 token generation, canonical JSON sorting, nonce replay cache (`src/enclave/sign.ts`) |
 | **Audit Ledger** | SHA-256 Sequential Hash Chain | Append-only block chain in `data/ledger.json` with atomic file writes and tamper verification (`src/ledger/chain.ts`) |
@@ -424,8 +424,13 @@ curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -
   - `maxUnzippedBytes`: `20 MiB` (`20 * 1024 * 1024` bytes) per DOCX zip entry
   - `chunkSize` / `chunkOverlap`: `1,500`-character chunks with `200`-character overlap
   - `excerptChars` / `filenameChars`: `300`-character flagged excerpts and `200`-character sanitized filenames
-- **How it decides:** attack rules and hidden-text checks only. Similarity, the symbol check and the LLM judge are for short instructions (`/screen`) and are not used on documents.
-- **Storage & Privacy:** Uploaded files are scanned in memory and **not stored** or sent to Gemini. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate flagged/hidden counts.
+- **How it decides:** attack rules and hidden-text checks, plus Gemini if you turn it on. Similarity, the symbol check and the LLM judge are for short instructions (`/screen`) and are not used on documents.
+- **Gemini check (off by default):** set `GEMINI_DOCUMENT_SCAN=true` and `GEMINI_API_KEY` to have Gemini read each document for reworded attacks. **This sends the document text to Google**; on Google's free tier it may be used to improve their products. The key also turns on Gemini for borderline `/screen` text.
+  - Gemini can only ask for a review, never block. Documents the rules already block, and prompt lists, are not sent.
+  - `aiCheck` in the result is `off`, `skipped`, `done` or `failed`. After `failed` only the basic rules were used, and the console says so.
+  - Send `X-AI-Check: off` to keep one request away from Gemini. The Claude Code plugin always does.
+  - Measured on made-up text with `npm run eval:documents` (`gemini-3.5-flash-lite`, one run): 52 of 52 attacks found (8 of them inside a 16,000-character document), 1 of 23 normal documents wrongly flagged, about 5 seconds each. Made-up PDF and Word files, up to 61,000 characters: 26 of 26 attacks found, 0 of 22 normal files flagged. The sets are small, so expect misses on real attacks.
+- **Storage & Privacy:** Uploaded files are scanned in memory and **not stored**. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate flagged/hidden counts.
 
 ### 8. Claude Code plugin
 Screens what Claude reads (`WebFetch`, `Read` and MCP results) through your PromptGuard server, and adds a panel above the prompt. With the server running, type this in a terminal Claude Code session:
@@ -438,7 +443,7 @@ Screens what Claude reads (`WebFetch`, `Read` and MCP results) through your Prom
 - **Hide it:** press **Hide** or type `/pg-panel`. Your choice is remembered across sessions, and screening stays on while it is hidden. `/pg-panel` brings it back.
 - **Scan a file:** `/pg-scan <path>` (up to 4 MiB; use the console for larger files).
 - **Settings:** server address, operator key, `warn` (default: Claude sees the result with a warning) or `block` (a blocked result is withheld; one that needs review still gets a warning), and whether to withhold results that could not be screened (off by default).
-- **Privacy:** screened text, including local files Claude reads, goes to the server you configure. It is not sent on to Gemini. The ledger records only the tool name and verdict.
+- **Privacy:** screened text, including local files Claude reads, goes to the server you configure. It is not sent on to Gemini, even when the server's Gemini check is on. The ledger records only the tool name and verdict.
 
 ---
 

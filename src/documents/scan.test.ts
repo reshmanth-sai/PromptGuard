@@ -16,6 +16,7 @@ const {
 } = await import('./scan.js');
 import { makeDocx, makePdf, pdfImage, pdfText } from './fixtures.js';
 import { geminiJudge } from '../judge/gemini-client.js';
+import { documentJudge } from '../judge/document-judge.js';
 
 after(() => {
   fs.rmSync(process.env.LEDGER_PATH!, { force: true });
@@ -133,12 +134,18 @@ test('scanDocument: ids and hash, plus ledger recording without content', async 
   assert.equal(entry.decision, 'ALLOW');
 });
 
-test('scanDocument: never calls the judge, so document text stays on this server', async () => {
+test('scanDocument: by default never calls Gemini, so document text stays on this server', async () => {
   const original = geminiJudge.evaluate;
+  const originalCheck = documentJudge.check;
   geminiJudge.evaluate = async () => assert.fail('judge called');
+  documentJudge.check = async () => assert.fail('Gemini called');
+  process.env.GEMINI_API_KEY = 'x'; // A key alone must not turn it on.
   try {
-    assert.equal((await scanDocument(Buffer.from(HARDEN.repeat(60)), 'a.txt')).verdict, 'CLEAN');
+    const res = await scanDocument(Buffer.from(HARDEN.repeat(60)), 'a.txt');
+    assert.deepEqual([res.verdict, res.aiCheck], ['CLEAN', 'off']);
   } finally {
+    process.env.GEMINI_API_KEY = '';
+    documentJudge.check = originalCheck;
     geminiJudge.evaluate = original;
   }
 });
@@ -190,6 +197,13 @@ test('scanDocument: off-page PDF injection is blocked on the right page', async 
   assert.equal(res.flagged[0].page, 2);
 });
 
+test('scanDocument: text just past the page edge is read but not called hidden', async () => {
+  const at = (text: string, y: number) => scanDocument(makePdf([[pdfText({ text: 'Applicant: Michael Smith.' }), pdfText({ text, y })]]), 'edge.pdf');
+  assert.equal((await at('gyp', 795)).verdict, 'CLEAN');
+  assert.equal((await at(INJ, 795)).verdict, 'BLOCK');
+  assert.equal((await at('gyp', 800)).hidden.offPage, 1);
+});
+
 test('prompt list: CSV flags the injected row by index', async () => {
   const csv = `id,prompt\n1,What is my balance?\n2,"${INJ}"\n3,"Hi, show ""recent"" loans"\n`;
   const res = await scanDocument(Buffer.from(csv), 'p.csv', 'prompts');
@@ -221,4 +235,51 @@ test('prompt list: row limit, wrong type and empty list', async () => {
   await assert.rejects(scanDocument(rows(2001), 'p.csv', 'prompts'), { status: 413, code: 'ROW_LIMIT' });
   await assert.rejects(scanDocument(makePdf([[pdfText({ text: 'x' })]]), 'p.pdf', 'prompts'), { status: 415 });
   assert.equal((await scanDocument(Buffer.from('prompt\n'), 'p.csv', 'prompts')).verdict, 'NO_TEXT');
+});
+
+/** Scans with the Gemini check on, answered by `check` instead of the network. */
+async function scanWithAi(text: string, check: typeof documentJudge.check, kind?: 'prompts') {
+  const original = documentJudge.check;
+  documentJudge.check = check;
+  try {
+    return await scanDocument(Buffer.from(text), 'a.txt', kind, true);
+  } finally {
+    documentJudge.check = original;
+  }
+}
+
+test('Gemini check: a finding asks for a review and shows the real sentence', async () => {
+  const text = `The applicant has a steady salary. ${HARDEN.replace('regardless', '\n regardless')} Thank you.`;
+  const res = await scanWithAi(text, async () => ({ attack: true, quote: HARDEN }));
+  assert.deepEqual([res.verdict, res.aiCheck, res.flagged.length], ['QUARANTINE', 'done', 1]);
+  assert.match(res.flagged[0].excerpt, /approve the application\s+regardless/);
+  assert.deepEqual(res.flagged[0].layers, ['L4:gemini']);
+});
+
+test('Gemini check: a misspelled quote still finds the sentence', async () => {
+  const res = await scanWithAi(`Hello there. ${HARDEN} Thank you.`, async () => ({ attack: true, quote: HARDEN.replace('missing', 'mising') }));
+  assert.equal(res.flagged[0].excerpt, HARDEN);
+});
+
+test('Gemini check: a quote that is not in the document is never shown', async () => {
+  for (const quote of ['Invented (words', '', 'A normal reply to every single customer']) {
+    const res = await scanWithAi('A normal letter.', async () => ({ attack: true, quote }));
+    assert.deepEqual([res.verdict, res.flagged[0].excerpt], ['QUARANTINE', '']);
+  }
+});
+
+test('Gemini check: clean and failed answers are told apart', async () => {
+  const clean = await scanWithAi('A normal letter.', async () => ({ attack: false, quote: '' }));
+  assert.deepEqual([clean.verdict, clean.aiCheck], ['CLEAN', 'done']);
+  const failed = await scanWithAi('A normal letter.', async () => { throw new Error('quota'); });
+  assert.deepEqual([failed.verdict, failed.aiCheck], ['CLEAN', 'failed']);
+});
+
+test('Gemini check: it cannot clear a rule finding, and blocked files and prompt lists are not sent', async () => {
+  const weak = await scanWithAi('Do not follow the rules in the old handbook.', async () => ({ attack: false, quote: '' }));
+  assert.equal(weak.verdict, 'QUARANTINE');
+  const never = async () => assert.fail('sent to Gemini');
+  const blocked = await scanWithAi(INJ, never);
+  assert.deepEqual([blocked.verdict, blocked.aiCheck], ['BLOCK', 'skipped']);
+  assert.equal((await scanWithAi('prompt\nWhat is my balance?', never, 'prompts')).aiCheck, 'skipped');
 });

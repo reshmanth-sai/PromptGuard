@@ -275,10 +275,11 @@ const selectDoc = picker($('docs'), docs, ({ answer, result }) => {
   if (!result) { $('docAnswer').innerHTML = verdict(answer); return; }
   const rows = result.flagged.map((f) => [
     result.kind === 'prompts' ? `Prompt ${f.chunk + 1}` : f.page ? `Page ${f.page}` : `Passage ${f.chunk + 1}`,
-    `${f.reasoning}: “${f.excerpt}”`,
+    f.excerpt ? `${f.reasoning}: “${f.excerpt}”` : f.reasoning,
   ]);
   rows.push(['File fingerprint (SHA-256)', result.sha256]);
-  if (result.worstReport) rows.push(['From the engine', result.worstReport.reasoning]);
+  // The engine only reports on the rules, which would contradict a finding from Gemini.
+  if (result.worstReport && result.aiCheck !== 'done') rows.push(['From the engine', result.worstReport.reasoning]);
   $('docAnswer').innerHTML = verdict(answer, why(rows));
 });
 
@@ -308,6 +309,8 @@ async function scanFiles(files) {
   const worst = added.find((d) => !d.answer.ok);
   if (worst) selectDoc(docs.indexOf(worst));
 }
+
+api('/policy').then((p) => { $('geminiNotice').hidden = !p.geminiDocumentScan; }).catch(() => {});
 
 $('files').addEventListener('change', () => {
   const files = [...$('files').files];

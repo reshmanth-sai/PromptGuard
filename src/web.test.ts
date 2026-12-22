@@ -92,6 +92,14 @@ test('document verdicts read plainly', () => {
   assert.equal(web.explainDocument({ ...doc, verdict: 'NO_TEXT' }).ok, false);
 });
 
+test('a clean document says who checked it', () => {
+  const clean = (aiCheck: string) => web.explainDocument({ kind: 'document', verdict: 'CLEAN', flagged: [], hidden: {}, stats: { chunks: 1 }, aiCheck });
+  assert.equal(clean('off').short, 'Clean (basic rules only)');
+  assert.equal(clean('done').short, 'Clean (rules and Gemini)');
+  assert.equal(clean('failed').short, 'Clean (basic rules only)');
+  assert.match(clean('failed').summary, /Gemini couldn’t check/);
+});
+
 test('the ledger pages newest first and filters', () => {
   const entries = Array.from({ length: 30 }, (_, i) => ({ index: i, decision: i % 3 ? 'BLOCK' : 'ALLOW' }));
   assert.deepEqual(web.tally(entries), { all: 30, ALLOW: 10, BLOCK: 20, REVIEW: 0, HONEY_POT_DECOY: 0 });
