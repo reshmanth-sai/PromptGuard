@@ -285,8 +285,9 @@ flowchart TD
 | System Layer | Technologies | Implementation Details |
 |---|---|---|
 | **Security Console (UI)** | Vanilla JS, CSS3, HTML5 | Tabbed operations console with light/dark theme, text mutators, and ledger inspector (`web/app.js`) |
-| **Server Runtime** | Node.js, TypeScript 5.7, Express 4.21, TSX | REST API routes (`/screen`, `/execute`, `/sign-operator`, `/ledger`), static file hosting (`src/server.ts`) |
+| **Server Runtime** | Node.js, TypeScript 5.7, Express 4.21, TSX | REST API routes (`/screen`, `/documents/scan`, `/execute`, `/sign-operator`, `/ledger`), static file hosting (`src/server.ts`) |
 | **Ingress Firewall** | Custom Normalizer, Regex Patterns, Shannon Entropy | Zero-width character stripping, homoglyph mapping, base64/hex decoding, entropy tail analysis (`src/heuristics/`) |
+| **Document Scan** | `unpdf`, `jszip` | Magic-byte type detection, PDF/DOCX/text extraction, hidden-content signals, two-pass chunked screening (`src/documents/`) |
 | **Vector Embeddings** | Deterministic N-Gram TF-IDF Vectorizer, `@xenova/transformers` | 128-dim hash vectorizer (default fallback); optional 384-dim `all-MiniLM-L6-v2` (`USE_NEURAL_EMBEDDINGS=true`) (`src/embeddings/`) |
 | **LLM Judge** | `@google/generative-ai`, Gemini 2.5 Flash | Ambiguous-band classification; falls back to deterministic local rule evaluator when API key is unset (`src/judge/`) |
 | **Egress Enclave** | TypeScript Invariant Engine | Parameter taint policy checks and financial limit enforcement (`src/enclave/tool-invariant.ts`) |
@@ -294,7 +295,7 @@ flowchart TD
 | **Audit Ledger** | SHA-256 Sequential Hash Chain | Append-only block chain in `data/ledger.json` with atomic file writes and tamper verification (`src/ledger/chain.ts`) |
 | **MCP Protocol** | `@modelcontextprotocol/sdk` 1.30 | Standard `stdio` transport exposing 5 tools (`src/mcp/server.ts`) |
 | **Python SDK** | Python 3.8–3.14, PEP 621 (`pyproject.toml`) | Client proxy, `@guard_tool` decorator, local enclave fallback, CLI utility (`python/`) |
-| **Test Suites** | Python `unittest`, Custom Benchmark Script | 19 Python unit tests (`npm run test:py`), 14 eval set samples (`npm run eval`), strict `tsc` build |
+| **Test Suites** | Node.js `node:test`, Python `unittest`, Custom Benchmark Script | TypeScript offline unit suite (`npm test`), 19 Python unit tests (`npm run test:py`), 14 eval set samples (`npm run eval`), strict `tsc` build |
 
 ---
 
@@ -400,6 +401,28 @@ Add to your **Claude Desktop** (`claude_desktop_config.json`) or **Cursor** conf
 }
 ```
 
+### 7. Scan a document
+Upload a PDF, DOCX, or UTF-8 text file in the web console's **Document Scan** tab or send raw file bytes to `POST /documents/scan`:
+
+```bash
+curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -H "X-Filename: loan.pdf" -H "Content-Type: application/octet-stream" --data-binary @loan.pdf
+```
+
+- **Verdicts:**
+  - `CLEAN` — text extracted, no chunks flagged, and no hidden-content signals detected.
+  - `BLOCK` — one or more chunks were flagged by the screening pipeline.
+  - `QUARANTINE` — no chunks flagged, but hidden content was detected (tiny `< 1 pt` text, invisible render-mode-3 PDF text outside scanned pages, or vanished/white/tiny DOCX runs) for human review.
+  - `NO_TEXT` — no extractable text found (such as an image-only scan); never treated as `CLEAN`.
+- **Limits (`LIMITS` in `src/documents/extract.ts`):**
+  - `maxBytes`: `10 MiB` (`10 * 1024 * 1024` bytes)
+  - `maxPages`: `50` PDF pages
+  - `maxChars`: `200,000` extracted characters
+  - `maxUnzippedBytes`: `20 MiB` (`20 * 1024 * 1024` bytes) per DOCX zip entry
+  - `maxRemoteJudgeCalls`: `5` remote LLM judge escalations per document
+  - `chunkSize` / `chunkOverlap`: `1,500`-character chunks with `200`-character overlap
+  - `excerptChars` / `filenameChars`: `300`-character flagged excerpts and `200`-character sanitized filenames
+- **Storage & Privacy:** Uploaded files are scanned in memory and **not stored**. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate chunk/hidden counts.
+
 ---
 
 ## 💻 CLI Reference
@@ -428,16 +451,19 @@ promptguard forensic REQ-1788848950263-Q0A0
 ## 🧪 Test Suites & Verification
 
 ```bash
-# 1. Run Python Unit Tests (19 tests covering HMAC parity, replay protection, enclave invariants):
+# 1. Run TypeScript Unit Tests (offline node:test suite via tsx):
+npm test
+
+# 2. Run Python Unit Tests (19 tests covering HMAC parity, replay protection, enclave invariants):
 npm run test:py
 
-# 2. Run Defense Benchmark Evaluation (14 attack and benign samples):
+# 3. Run Defense Benchmark Evaluation (14 attack and benign samples):
 npm run eval
 
-# 3. Run TypeScript Build & Static Typecheck:
+# 4. Run TypeScript Build & Static Typecheck:
 npm run build
 
-# 4. Run Interactive MCP CLI Runner:
+# 5. Run Interactive MCP CLI Runner:
 npm run test-mcp -- --list
 ```
 
