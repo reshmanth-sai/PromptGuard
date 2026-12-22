@@ -13,6 +13,34 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
+async function apiFetch(path, init = {}) {
+  const withAuth = () => {
+    const headers = new Headers(init.headers || {});
+    const key = sessionStorage.getItem('pgAdminKey');
+    if (key) headers.set('X-Admin-Key', key);
+    return { ...init, headers };
+  };
+
+  let res = await fetch(path, withAuth());
+  if (res.status === 401) {
+    sessionStorage.removeItem('pgAdminKey');
+    const key = window.prompt('PromptGuard operator key');
+    if (!key) return res;
+    sessionStorage.setItem('pgAdminKey', key);
+    res = await fetch(path, withAuth());
+  }
+  return res;
+}
+
+async function readJsonOrAlert(res) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    alert(data.error || `HTTP ${res.status}`);
+    return null;
+  }
+  return data;
+}
+
 // ── THEME MANAGEMENT ──
 function initTheme() {
   const saved = localStorage.getItem('pg-theme');
@@ -455,12 +483,13 @@ async function generateDemoSignature() {
   const amount = Number(document.getElementById('egressAmountInput')?.value) || 0;
 
   try {
-    const res = await fetch('/sign-operator', {
+    const res = await apiFetch('/sign-operator', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload: { tool, amount } })
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     const sigInput = document.getElementById('egressSignatureInput');
     if (sigInput) sigInput.value = data.signature;
   } catch (e) {
@@ -667,12 +696,13 @@ async function generateGmailSignature() {
 
   try {
     const payload = tool === 'archive_all' ? { tool } : { tool, destination };
-    const res = await fetch('/sign-operator', {
+    const res = await apiFetch('/sign-operator', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload })
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     const sigInput = document.getElementById('gmailSignatureInput');
     if (sigInput) sigInput.value = data.signature;
   } catch (e) {
@@ -845,12 +875,13 @@ async function verifyLedgerIntegrity() {
 
 async function simulateTamperDemo() {
   try {
-    const res = await fetch('/ledger/tamper', {
+    const res = await apiFetch('/ledger/tamper', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({})
     });
-    const data = await res.json();
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     alert(`[TAMPER SIMULATION] ${data.message}`);
     verifyLedgerIntegrity();
   } catch (err) {
@@ -860,8 +891,9 @@ async function simulateTamperDemo() {
 
 async function repairLedgerDemo() {
   try {
-    const res = await fetch('/ledger/repair', { method: 'POST' });
-    const data = await res.json();
+    const res = await apiFetch('/ledger/repair', { method: 'POST' });
+    const data = await readJsonOrAlert(res);
+    if (!data) return;
     alert(`[CHAIN REPAIRED] ${data.message}`);
     verifyLedgerIntegrity();
   } catch (err) {
@@ -984,15 +1016,19 @@ window.addEventListener('keydown', (e) => {
 // Policy Posture Button Listeners
 document.querySelectorAll('.posture-btn').forEach(btn => {
   btn.addEventListener('click', async () => {
-    document.querySelectorAll('.posture-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
     const posture = btn.dataset.posture;
     try {
-      await fetch('/policy', {
+      const res = await apiFetch('/policy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ posture })
       });
+      if (!res.ok) {
+        alert('Posture not changed: HTTP ' + res.status);
+        return;
+      }
+      document.querySelectorAll('.posture-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
     } catch (e) {
       console.error('Failed to update policy posture:', e);
     }
