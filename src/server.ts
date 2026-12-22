@@ -4,12 +4,12 @@
  * hash-chain ledger inspection, policy controls, and serves the demo UI.
  */
 
+import 'dotenv/config'; // First, so modules that read the environment while loading see .env.
 import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
 
 import { decisionScorer, PolicyPosture } from './scorer.js';
 import { toolInvariantEnclave, ToolInvocation, ToolSource } from './enclave/tool-invariant.js';
@@ -20,9 +20,8 @@ import { auditLedger } from './ledger/chain.js';
 import { generateForensicReport } from './ledger/forensic-report.js';
 import { generateHoneyAgentDecoy } from './honey-agent/decoy.js';
 import { LIMITS, ScanError } from './documents/extract.js';
+import { documentJudge } from './judge/document-judge.js';
 import { recordDocumentInLedger, scanDocument } from './documents/scan.js';
-
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -172,6 +171,7 @@ app.post(
         req.body,
         req.get('x-filename'),
         req.get('x-upload-kind') === 'prompts' ? 'prompts' : 'document',
+        req.get('x-ai-check') !== 'off' && documentJudge.isEnabled(),
       );
       const ledgerEntry = recordDocumentInLedger(result);
       res.json({ ...result, ledgerEntry });
@@ -425,7 +425,7 @@ app.post('/policy', requireAdminAuth, (req: Request, res: Response) => {
  * GET /policy — View Current Policy Posture
  */
 app.get('/policy', (req: Request, res: Response) => {
-  res.json({ posture: decisionScorer.getPosture() });
+  res.json({ posture: decisionScorer.getPosture(), geminiDocumentScan: documentJudge.isEnabled() });
 });
 
 app.use((err: any, _req: Request, res: Response, next: NextFunction) => {

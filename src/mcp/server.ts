@@ -6,6 +6,7 @@
  * Compatible with Claude Desktop, Cursor, Antigravity, and any MCP-enabled agent swarm.
  */
 
+import 'dotenv/config'; // First, so modules that read the environment while loading see .env.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -15,7 +16,6 @@ import {
   ListToolsRequestSchema,
   Tool
 } from '@modelcontextprotocol/sdk/types.js';
-import dotenv from 'dotenv';
 
 import { decisionScorer } from '../scorer.js';
 import { toolInvariantEnclave, ToolInvocation, ToolSource } from '../enclave/tool-invariant.js';
@@ -26,8 +26,6 @@ import { auditLedger } from '../ledger/chain.js';
 import { generateForensicReport } from '../ledger/forensic-report.js';
 import { LIMITS, ScanError } from '../documents/extract.js';
 import { recordDocumentInLedger, scanDocument } from '../documents/scan.js';
-
-dotenv.config();
 
 // Define PromptGuard Tools available to MCP Agents
 const TOOLS: Tool[] = [
@@ -125,7 +123,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'promptguard_scan_document',
-    description: 'Scans a local PDF, DOCX or text file for hidden and visible prompt injection before an agent reads it. Returns CLEAN (no known attack phrase; reworded attacks can pass), BLOCK, QUARANTINE (a person should review it) or NO_TEXT.',
+    description: 'Scans a local PDF, DOCX or text file for hidden and visible prompt injection before an agent reads it. Returns CLEAN (no known attack phrase; reworded attacks can pass), BLOCK, QUARANTINE (a person should review it) or NO_TEXT. If the operator set GEMINI_DOCUMENT_SCAN=true, the document text is also sent to Google Gemini.',
     inputSchema: {
       type: 'object',
       properties: {

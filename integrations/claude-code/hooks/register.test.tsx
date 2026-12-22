@@ -37,6 +37,7 @@ test('warn: the result is kept, a warning is added and the block is counted', { 
   expect(ran.deny).toBe(undefined)
   expect(ran.context?.[0]).toMatch(/likely prompt injection \(override attempt\)/)
   expect(calls[0].headers['X-Admin-Key']).toBe('k')
+  expect(calls[0].headers['X-AI-Check']).toBe('off')
   expect(calls[0].body.startsWith('%PDF-')).toBe(false)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await bandText(ui)).toMatch(/screened 1 · blocked 1 · last: BLOCK \(WebFetch\)/)

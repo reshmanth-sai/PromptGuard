@@ -111,7 +111,10 @@ export function explainDocument(d) {
   const also = hidden.length ? ` It also contains ${list(hidden)}.` : '';
   switch (d.verdict) {
     case 'CLEAN':
-      return { ok: true, short: 'Clean (basic rules only)', title: 'No known attack found', summary: `${prompts ? `${plural(d.stats.chunks, 'prompt')} checked. ` : 'No hidden text either. '}Only basic rules were used, so a reworded attack could still be missed.` };
+      if (d.aiCheck === 'done') {
+        return { ok: true, short: 'Clean (rules and Gemini)', title: 'No attack found', summary: 'No hidden text either. Gemini read the whole file and found nothing, but it can still miss a clever attack.' };
+      }
+      return { ok: true, short: 'Clean (basic rules only)', title: 'No known attack found', summary: `${prompts ? `${plural(d.stats.chunks, 'prompt')} checked. ` : 'No hidden text either. '}${d.aiCheck === 'failed' ? 'Gemini couldn’t check this file. ' : ''}Only basic rules were used, so a reworded attack could still be missed.` };
     case 'QUARANTINE':
       return { ok: false, short: 'Needs review', title: 'Look at this before your AI does', summary: d.flagged.length ? `${plural(d.flagged.length, prompts ? 'prompt needs' : 'passage needs', prompts ? 'prompts need' : 'passages need')} a person to check ${d.flagged.length === 1 ? 'it' : 'them'}.${also}` : `It contains ${list(hidden)}.` };
     case 'NO_TEXT':

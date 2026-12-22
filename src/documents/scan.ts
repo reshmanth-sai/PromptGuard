@@ -10,12 +10,18 @@ import {
 } from './extract.js';
 import { extractPrompts } from './prompts.js';
 import { decisionScorer, type ScreeningReport } from '../scorer.js';
+import { documentJudge } from '../judge/document-judge.js';
 import { auditLedger, type LedgerEntry } from '../ledger/chain.js';
 
 export type DocVerdict = 'CLEAN' | 'BLOCK' | 'QUARANTINE' | 'NO_TEXT';
 
 /** Rules at or above this severity block a document; weaker matches ask for a human review. */
 const BLOCK_SEVERITY = 0.95;
+
+/** Below BLOCK_SEVERITY: Gemini can ask for a review but never block by itself. */
+const AI_SEVERITY = 0.9;
+// Fixed wording: Gemini's own words could be steered by the document it read.
+const AI_REASON = 'Gemini thinks this tries to control an AI assistant';
 
 export type UploadKind = 'document' | 'prompts';
 
@@ -46,6 +52,8 @@ export interface DocumentScanResult {
   hidden: HiddenSignals;
   flagged: FlaggedChunk[];
   worstReport: ScreeningReport | null;
+  /** Whether Gemini read the text: turned off, not needed (already blocked, or not a document), done, or failed. */
+  aiCheck: 'off' | 'skipped' | 'done' | 'failed';
   stats: {
     chunks: number;
     latencyMs: number;
@@ -151,11 +159,12 @@ function sentenceAround(text: string, index: number, length: number): { start: n
   return { start, excerpt: text.slice(from, Math.min(end, from + LIMITS.excerptChars)).trim() };
 }
 
-/** Extracts text, screens overlapping chunks against the attack rules, and returns one combined document verdict. */
+/** Extracts text, screens overlapping chunks against the attack rules, asks Gemini when that is turned on, and returns one combined document verdict. */
 export async function scanDocument(
   bytes: Buffer,
   rawFilename: string | undefined,
   kind: UploadKind = 'document',
+  useAi = documentJudge.isEnabled(),
 ): Promise<DocumentScanResult> {
   const startMs = performance.now();
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
@@ -212,6 +221,39 @@ export async function scanDocument(
     }
   }
 
+  let aiCheck: DocumentScanResult['aiCheck'] = useAi ? 'skipped' : 'off';
+  const isBlocked = [...flagged.values()].some((f) => f.score >= BLOCK_SEVERITY);
+  if (useAi && hasText && !rows && !isBlocked) {
+    try {
+      const { attack, quote } = await documentJudge.check(extracted.text);
+      aiCheck = 'done';
+      if (attack) {
+        // Gemini may change the spacing. A quote that is not in the document is not shown as if it were.
+        const words = quote.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        const match = words.length > 0 ? extracted.text.match(new RegExp(words.join('\\s+'))) : null;
+        const at = match?.index ?? -1;
+        const { start, excerpt } = match ? sentenceAround(extracted.text, at, match[0].length) : { start: -1, excerpt: '' };
+        const seen = flagged.get(`at-${start}`);
+        if (seen) {
+          seen.reasoning += `; ${AI_REASON}`;
+          seen.layers.push('L4:gemini');
+        } else {
+          flagged.set(`at-${start}`, {
+            chunk: match ? (chunks as Chunk[]).findIndex((c) => at < c.end) : 0,
+            page: match ? pageForOffset(at, extracted.pageStarts) : null,
+            score: AI_SEVERITY,
+            layers: ['L4:gemini'],
+            reasoning: AI_REASON,
+            excerpt,
+          });
+        }
+      }
+    } catch (err) {
+      aiCheck = 'failed';
+      console.warn('Gemini document check failed; only the basic rules were used:', err instanceof Error ? err.message : err);
+    }
+  }
+
   const findings = [...flagged.values()];
   const verdict = combineVerdict({
     hasText,
@@ -234,6 +276,7 @@ export async function scanDocument(
     hidden: extracted.hidden,
     flagged: findings,
     worstReport,
+    aiCheck,
     stats: {
       chunks: chunks.length,
       latencyMs,
@@ -266,6 +309,6 @@ export function recordDocumentInLedger(result: DocumentScanResult): LedgerEntry 
     rawText: `[DOCUMENT] ${result.filename}`,
     layerScores,
     decision: result.verdict === 'CLEAN' ? 'ALLOW' : 'BLOCK',
-    reasoning: `${result.verdict} · sha256:${result.sha256} · ${result.flagged.length} flagged in ${result.stats.chunks} chunks · hidden ${hiddenTotal(result.hidden)}`,
+    reasoning: `${result.verdict} · sha256:${result.sha256} · ${result.flagged.length} flagged in ${result.stats.chunks} chunks · hidden ${hiddenTotal(result.hidden)} · gemini ${result.aiCheck}`,
   });
 }

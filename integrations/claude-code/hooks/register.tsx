@@ -29,6 +29,8 @@ const scan = async ($: EngineInterface, api: Api, filename: string, body: string
     headers: {
       ...api.auth,
       'Content-Type': 'application/octet-stream',
+      // What Claude reads stays on your server, even when Gemini scanning is on.
+      'X-AI-Check': 'off',
       'X-Filename': encodeURIComponent(filename),
     },
     body,
