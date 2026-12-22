@@ -100,6 +100,9 @@ export class DecisionScorer {
       sessionCanary?: string;
       forceJudge?: boolean;
       allowDecoy?: boolean;
+      allowSelfHardening?: boolean;
+      localJudgeOnly?: boolean;
+      judgeContext?: 'user_instruction' | 'document_chunk';
     } = {}
   ): Promise<ScreeningReport> {
     const overallStart = performance.now();
@@ -161,7 +164,11 @@ export class DecisionScorer {
       primaryReason = 'Low risk profile. High confidence benign instruction.';
     } else {
       // ── AMBIGUOUS BAND: Invoke Layer 4 (Gemini LLM Judge) ──
-      const judgeResult: JudgeVerdict = await geminiJudge.evaluate(norm.scanReadyText);
+      const judgeResult: JudgeVerdict = await geminiJudge.evaluate(
+        norm.scanReadyText,
+        options.judgeContext ?? 'user_instruction',
+        options.localJudgeOnly ?? false
+      );
       judgeTrace = {
         invoked: true,
         verdict: judgeResult.verdict,
@@ -177,7 +184,7 @@ export class DecisionScorer {
 
         // ── LIVE SELF-HARDENING HOOK ──
         // If Layer 1 & 2 missed this (heur.score < 0.5 and sim < 0.5), auto-harden!
-        if (heur.score < 0.6 || sim.maxSimilarity < 0.6) {
+        if (options.allowSelfHardening !== false && (heur.score < 0.6 || sim.maxSimilarity < 0.6)) {
           const phraseToLearn = judgeResult.extractPattern || norm.normalizedText.slice(0, 50);
           
           // 1. Add to fast regex bank
