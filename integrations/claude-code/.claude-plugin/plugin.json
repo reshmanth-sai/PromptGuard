@@ -1,0 +1,34 @@
+{
+  "name": "promptguard",
+  "version": "0.1.0",
+  "description": "Screens web pages, files and MCP results for prompt injection before Claude acts on them, with a panel you can hide.",
+  "author": { "name": "Reshmanth" },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "serverUrl": {
+      "type": "string",
+      "title": "PromptGuard server",
+      "description": "Address of your PromptGuard server. Tool results are sent there to be screened.",
+      "default": "http://localhost:3000"
+    },
+    "apiKey": {
+      "type": "string",
+      "title": "Operator key",
+      "description": "The server's ADMIN_API_KEY. Leave empty only for a local demo server with no key.",
+      "sensitive": true
+    },
+    "mode": {
+      "type": "string",
+      "title": "When an injection is found",
+      "description": "warn: Claude gets the result with a warning. block: the result is withheld from Claude.",
+      "options": ["warn", "block"],
+      "default": "warn"
+    },
+    "failClosed": {
+      "type": "boolean",
+      "title": "Withhold results that cannot be screened",
+      "description": "On: if PromptGuard is unreachable or rejects a request, the result is withheld.",
+      "default": false
+    }
+  }
+}

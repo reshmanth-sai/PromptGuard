@@ -427,6 +427,19 @@ curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -
   - `excerptChars` / `filenameChars`: `300`-character flagged excerpts and `200`-character sanitized filenames
 - **Storage & Privacy:** Uploaded files are scanned in memory and **not stored**. Neither file bytes nor extracted document text are saved to disk, logs, or the audit ledger; the ledger records only `[DOCUMENT] <filename>`, the SHA-256 digest, the verdict, and aggregate chunk/hidden counts.
 
+### 8. Claude Code plugin
+Screens what Claude reads (`WebFetch`, `Read` and MCP results) through your PromptGuard server, and adds a panel above the prompt. With the server running, type this in a terminal Claude Code session:
+
+```
+/plugin install promptguard --marketplace reshmanth-sai/PromptGuard
+```
+
+- **Panel:** switch posture, see screened and blocked counts, verify the ledger, open the console.
+- **Hide it:** press **Hide** or type `/pg-panel`. Your choice is remembered across sessions, and screening stays on while it is hidden. `/pg-panel` brings it back.
+- **Scan a file:** `/pg-scan <path>` (up to 4 MiB; use the console for larger files).
+- **Settings:** server address, operator key, `warn` (default: Claude sees the result with a warning) or `block` (the result is withheld), and whether to withhold results that could not be screened (off by default).
+- **Privacy:** screened text, including local files Claude reads, goes to the server you configure. If that server has a `GEMINI_API_KEY`, up to 5 chunks per result also go to Google's Gemini API, which adds a delay. The ledger records only the tool name and verdict.
+
 ---
 
 ## 💻 CLI Reference
