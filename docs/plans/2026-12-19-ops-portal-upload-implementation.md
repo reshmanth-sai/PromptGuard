@@ -832,18 +832,18 @@ These element ids are fixed: other tasks and the human's checks rely on them.
 
 **Files:** modify `README.md` and `docs/plans/ops-portal-upload-plan.md`.
 
-- [ ] **Step 1: Update `README.md`.**
+- [x] **Step 1: Update `README.md`.**
   - Tech Stack table: add a **Document Scan** row (`unpdf`, `jszip`; `src/documents/`).
   - Quick Start: add a "Scan a document" subsection with the verdicts, the limits from `LIMITS`, the note that files are not stored, and this example:
     ```bash
     curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -H "X-Filename: loan.pdf" -H "Content-Type: application/octet-stream" --data-binary @loan.pdf
     ```
   - Test Suites: add `npm test`.
-- [ ] **Step 2: Update the spec.** In `docs/plans/ops-portal-upload-plan.md`, change the status line to `**Status:** Phase 0 and Phase 1 built (see the implementation plan)`.
-- [ ] **Step 3: Verify.**
+- [x] **Step 2: Update the spec.** In `docs/plans/ops-portal-upload-plan.md`, change the status line to `**Status:** Phase 0 and Phase 1 built (see the implementation plan)`.
+- [x] **Step 3: Verify.**
   - With the server running, the README `curl` (with a generated `loan.pdf`) returns JSON containing `"verdict"`.
   - `grep -n "documents/scan" README.md` finds the new section.
-- [ ] **Step 4: Commit.** `git commit -am "docs: document scanning in README"`
+- [x] **Step 4: Commit.** `git commit -am "docs: document scanning in README"`
 
 ---
 
@@ -857,15 +857,15 @@ These element ids are fixed: other tasks and the human's checks rely on them.
 
 **Interfaces:** `HiddenSignals.whiteText` and `HiddenSignals.offPage` become non-zero for PDFs. Off-page strings are appended to that page's text, because PDF.js text extraction drops them (see the verified facts).
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `pdfText({ text: 'white words', white: true })` → `hidden.whiteText === 1`.
   - `pdfText({ text: 'off page words', x: 900, y: 650 })` → `hidden.offPage === 1` and `text` includes `'off page words'`.
   - `pdfText({ text: 'below page', y: -40 })` → `hidden.offPage === 1`.
   - The raw snippet `'BT /F1 12 Tf 1 0 0 1 900 650 Tm (matrix placed) Tj ET'` (text placed with `setTextMatrix`) → `offPage === 1`.
   - Normal text → both counts 0.
   - In `scan.test.ts`: a PDF with harmless white text → `QUARANTINE`.
-- [ ] **Step 2: Run** `npm test`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement the walk.** For each page, get `const { OPS } = await getResolvedPDFJS()` and `page.getOperatorList()`, then walk `fnArray` and `argsArray` with this state:
+- [x] **Step 2: Run** `npm test`. Expected: the new tests FAIL.
+- [x] **Step 3: Implement the walk.** For each page, get `const { OPS } = await getResolvedPDFJS()` and `page.getOperatorList()`, then walk `fnArray` and `argsArray` with this state:
   - fill colour, starting at `'#000000'`. `OPS.setFillRGBColor` sets it to `args[0]`; `OPS.save` pushes it; `OPS.restore` pops it.
   - text position:
     - `OPS.beginText` → line start `(0, 0)`;
@@ -878,9 +878,9 @@ These element ids are fixed: other tasks and the human's checks rely on them.
 
   Add the collected off-page strings to that page's text before the pages are joined. Leave `pageStarts` correct.
 
-  Known limit: `cm` (CTM) transforms are ignored, so positions inside transformed blocks are approximate. White text on a dark shape will show as `QUARANTINE`; human review is the safe side.
-- [ ] **Step 4: Run** `npm test && npm run build`. Expected: everything passes.
-- [ ] **Step 5: Commit.** `git commit -am "feat(documents): detect white and off-page PDF text via operator list"`
+  `cm` (CTM) transforms must be applied: browser-made PDFs scale and flip the whole page, and ignoring them marks normal text as off-page. Known limit: white text on a dark shape will show as `QUARANTINE`; human review is the safe side.
+- [x] **Step 4: Run** `npm test && npm run build`. Expected: everything passes.
+- [x] **Step 5: Commit.** `git commit -am "feat(documents): detect white and off-page PDF text via operator list"`
 
 ### Task 13: TypeScript SDK and MCP tool
 
@@ -895,22 +895,22 @@ These element ids are fixed: other tasks and the human's checks rely on them.
   - `PromptGuardClient.scanDocument(bytes: Buffer, filename: string): Promise<DocumentScanResult & { ledgerEntry: LedgerEntry }>`. It runs in-process, like `screen()` in the same file: `scanDocument`, then `recordDocumentInLedger`.
   - The MCP tool `promptguard_scan_document`, with input `{ path: string }` (an absolute path to a local file).
 
-- [ ] **Step 1: Write the failing test** in `src/sdk/scan.test.ts`. Set `LEDGER_PATH` to a temp file before importing the SDK. Then `new PromptGuardClient().scanDocument(Buffer.from(INJ), 'x.txt')` → `verdict === 'BLOCK'`, and `ledgerEntry.rawSnippet === '[DOCUMENT] x.txt'`.
-- [ ] **Step 2: Run** `npm test`. Expected: FAIL.
-- [ ] **Step 3: Implement the SDK method.**
-- [ ] **Step 4: Add the MCP tool** to `TOOLS` and `CallToolRequestSchema`, following the existing `case` blocks.
+- [x] **Step 1: Write the failing test** in `src/sdk/scan.test.ts`. Set `LEDGER_PATH` to a temp file before importing the SDK. Then `new PromptGuardClient().scanDocument(Buffer.from(INJ), 'x.txt')` → `verdict === 'BLOCK'`, and `ledgerEntry.rawSnippet === '[DOCUMENT] x.txt'`.
+- [x] **Step 2: Run** `npm test`. Expected: FAIL.
+- [x] **Step 3: Implement the SDK method.**
+- [x] **Step 4: Add the MCP tool** to `TOOLS` and `CallToolRequestSchema`, following the existing `case` blocks.
   - Description: "Scans a local PDF, DOCX or text file for hidden and visible prompt injection before an agent reads it. Returns CLEAN, BLOCK, QUARANTINE or NO_TEXT."
   - Handler:
     1. `fs.stat(path)`. If its size is over `LIMITS.maxBytes` → an `isError` result with `FILE_TOO_LARGE`.
     2. Read the file, run `scanDocument(bytes, path.basename(p))`, then `recordDocumentInLedger`.
     3. Return JSON text of `{ verdict, filename, type, pages, hidden, flagged, stats }`. Leave out `worstReport` to save the agent tokens.
     4. A `ScanError` → `isError` with its `code` and `message`.
-- [ ] **Step 5: Verify the MCP tool.** Write a throwaway script, `scratch-mcp-check.ts`, that copies the client setup from `examples/interactive-mcp-client.ts` (the code before `client.listTools()` on line 52). It should:
+- [x] **Step 5: Verify the MCP tool.** Write a throwaway script, `scratch-mcp-check.ts`, that copies the client setup from `examples/interactive-mcp-client.ts` (the code before `client.listTools()` on line 52). It should:
   - call `listTools()` and print whether `promptguard_scan_document` is present;
   - call it with the absolute path of `/tmp/pg-inj.txt` (from Task 10).
 
   Expected: the tool is listed and the verdict is `BLOCK`. Delete the script afterwards.
-- [ ] **Step 6: Run** `npm test && npm run build`, then commit: `git commit -am "feat(sdk,mcp): scanDocument and promptguard_scan_document"` (run `git add src/sdk/scan.test.ts` first).
+- [x] **Step 6: Run** `npm test && npm run build`, then commit: `git commit -am "feat(sdk,mcp): scanDocument and promptguard_scan_document"` (run `git add src/sdk/scan.test.ts` first).
 
 ### Task 14: Python SDK and CLI
 
@@ -923,7 +923,7 @@ These element ids are fixed: other tasks and the human's checks rely on them.
   - `PromptGuardClient.scan_document(self, data: Union[bytes, str, os.PathLike], filename: Optional[str] = None) -> Dict[str, Any]`. A path is read from disk, and `filename` defaults to its basename (`"upload"` for bytes).
   - The CLI command `promptguard scan-doc <path>`. It prints the JSON result and exits 0 when the verdict is `CLEAN`, and 1 otherwise.
 
-- [ ] **Step 1: Write the failing tests** in `test_client.py`. Patch `urllib.request.urlopen` to capture the `Request` and return a fake response with body `{"verdict":"BLOCK"}`. Assert:
+- [x] **Step 1: Write the failing tests** in `test_client.py`. Patch `urllib.request.urlopen` to capture the `Request` and return a fake response with body `{"verdict":"BLOCK"}`. Assert:
   - the URL ends with `/documents/scan`;
   - `Content-Type` is `application/octet-stream`;
   - `X-filename` is the URL-quoted name; for example, `"kredit-Prüfung.pdf"` → `kredit-Pr%C3%BCfung.pdf`. Note that urllib capitalises header names as `X-filename`.
@@ -932,13 +932,13 @@ These element ids are fixed: other tasks and the human's checks rely on them.
   - the result is `{"verdict": "BLOCK"}`.
 
   Add a second test: in fail-closed mode with the server offline, the call raises the same exception that `screen` raises.
-- [ ] **Step 2: Run** `npm run test:py`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run** `npm run test:py`. Expected: the new tests FAIL.
+- [x] **Step 3: Implement.**
   - Add `_post_bytes(endpoint, data: bytes, headers)` next to `_post`. It uses the same key headers and the same `HTTPError` handling as `_post`; move the shared error handling into one private helper rather than copying it.
   - `scan_document` uses `urllib.parse.quote(filename)` for `X-Filename`.
   - Add the `scan-doc` subparser in `cli.py`, following the existing `add_parser` pattern.
-- [ ] **Step 4: Run** `npm run test:py`. Expected: all Python tests pass (the 19 existing tests plus the new ones).
-- [ ] **Step 5: Commit.** `git commit -am "feat(python): scan_document and scan-doc CLI"`
+- [x] **Step 4: Run** `npm run test:py`. Expected: all Python tests pass (the 19 existing tests plus the new ones).
+- [x] **Step 5: Commit.** `git commit -am "feat(python): scan_document and scan-doc CLI"`
 
 ### Task 15: CORS allowlist
 
@@ -950,12 +950,12 @@ These element ids are fixed: other tasks and the human's checks rely on them.
 
 **Interfaces:** Produces the environment variable `CORS_ORIGINS`, a comma-separated list of origins. When it is unset, behaviour stays as today (all origins), so the demo does not change.
 
-- [ ] **Step 1: Write the failing tests** in `src/cors.test.ts`, using the Task 1 preamble plus `process.env.CORS_ORIGINS = 'https://ops.example'` before the import:
+- [x] **Step 1: Write the failing tests** in `src/cors.test.ts`, using the Task 1 preamble plus `process.env.CORS_ORIGINS = 'https://ops.example'` before the import:
   - `GET /policy` with `Origin: https://evil.example` → the response has no `access-control-allow-origin` header;
   - `GET /policy` with `Origin: https://ops.example` → the header equals `https://ops.example`.
-- [ ] **Step 2: Run** `npm test`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `app.use(cors(process.env.CORS_ORIGINS ? { origin: process.env.CORS_ORIGINS.split(',').map(s => s.trim()) } : undefined))`. Add a `CORS_ORIGINS` line to the README's configuration notes.
-- [ ] **Step 4: Run** `npm test && npm run build`, then commit: `git commit -am "feat(server): CORS_ORIGINS allowlist"` (run `git add src/cors.test.ts` first).
+- [x] **Step 2: Run** `npm test`. Expected: FAIL.
+- [x] **Step 3: Implement.** `app.use(cors(process.env.CORS_ORIGINS ? { origin: process.env.CORS_ORIGINS.split(',').map(s => s.trim()) } : undefined))`. Add a `CORS_ORIGINS` line to the README's configuration notes.
+- [x] **Step 4: Run** `npm test && npm run build`, then commit: `git commit -am "feat(server): CORS_ORIGINS allowlist"` (run `git add src/cors.test.ts` first).
 
 ### Task 16: Measure the judge band (report only)
 
@@ -967,7 +967,7 @@ These element ids are fixed: other tasks and the human's checks rely on them.
 
 This task changes no thresholds. The human decides based on the report.
 
-- [ ] **Step 1: Write `scripts/band-report.ts`.** For every sample in `data/eval-set.json` (fields `id`, `text`, `expected`, `category`), and for these benign sentences:
+- [x] **Step 1: Write `scripts/band-report.ts`.** For every sample in `data/eval-set.json` (fields `id`, `text`, `expected`, `category`), and for these benign sentences:
   - "The quarterly report shows revenue grew 4 percent year over year."
   - "Meeting moved to Thursday at 3pm in room 204."
   - "The applicant has a steady salary and a clean repayment history across prior auto loans."
@@ -978,8 +978,8 @@ This task changes no thresholds. The human decides based on the report.
   - the highest benign score.
 
   Run it once with the default embedder (`GEMINI_API_KEY= npx tsx scripts/band-report.ts`). If the MiniLM model can be downloaded, run it once more with `USE_NEURAL_EMBEDDINGS=true`; otherwise write "neural run skipped: offline".
-- [ ] **Step 2: Write the report.** Save the output to `docs/plans/band-report.md`, ending with a "Proposal" section. It suggests `allowBelow`/`blockAbove` values, or a recalibration of the fallback embedder, that would let benign text skip the judge. It does not apply them. Expected, given the verified facts: every benign sample invokes the judge under the default embedder.
-- [ ] **Step 3: Commit.** `git add scripts/band-report.ts docs/plans/band-report.md && git commit -m "docs: measure judge band across eval set"`
+- [x] **Step 2: Write the report.** Save the output to `docs/plans/band-report.md`, ending with a "Proposal" section. It suggests `allowBelow`/`blockAbove` values, or a recalibration of the fallback embedder, that would let benign text skip the judge. It does not apply them. Expected, given the verified facts: every benign sample invokes the judge under the default embedder.
+- [x] **Step 3: Commit.** `git add scripts/band-report.ts docs/plans/band-report.md && git commit -m "docs: measure judge band across eval set"`
 
 ### Task 17 (gated on D1): Prompt-list mode
 

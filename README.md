@@ -414,7 +414,7 @@ curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -
 - **Verdicts:**
   - `CLEAN` — text extracted, no chunks flagged, and no hidden-content signals detected.
   - `BLOCK` — one or more chunks were flagged by the screening pipeline.
-  - `QUARANTINE` — no chunks flagged, but hidden content was detected (tiny `< 1 pt` text, invisible render-mode-3 PDF text outside scanned pages, or vanished/white/tiny DOCX runs) for human review.
+  - `QUARANTINE` — no chunks flagged, but hidden content was detected (tiny `< 1 pt` text, invisible render-mode-3 PDF text outside scanned pages, white or off-page PDF text, or vanished/white/tiny DOCX runs) for human review. White text on a dark banner or table header also counts, so expect some false alarms.
   - `NO_TEXT` — no extractable text found (such as an image-only scan); never treated as `CLEAN`.
 - **Limits (`LIMITS` in `src/documents/extract.ts`):**
   - `maxBytes`: `10 MiB` (`10 * 1024 * 1024` bytes)
@@ -457,7 +457,7 @@ promptguard forensic REQ-1788848950263-Q0A0
 # 1. Run TypeScript Unit Tests (offline node:test suite via tsx):
 npm test
 
-# 2. Run Python Unit Tests (19 tests covering HMAC parity, replay protection, enclave invariants):
+# 2. Run Python Unit Tests (24 tests covering HMAC parity, replay protection, enclave invariants):
 npm run test:py
 
 # 3. Run Defense Benchmark Evaluation (14 attack and benign samples):
