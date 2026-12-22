@@ -48,6 +48,13 @@ test('block: the result is withheld', { options: { mode: 'block' } }, async ($, 
   expect((await fetchPage($)).deny).toMatch(/blocked this WebFetch result/)
 })
 
+test('needs review: warned in both modes, never withheld', { options: { mode: 'block' } }, async ($, on) => {
+  world(on, { verdict: 'QUARANTINE' })
+  const out = await fetchPage($)
+  expect(out.deny).toBe(undefined)
+  expect(out.context?.join(' ')).toContain('hidden text')
+})
+
 test('clean results pass untouched and other tools are not sent', async ($, on) => {
   const calls = world(on, { verdict: 'CLEAN' })
   expect((await fetchPage($)).context).toBe(undefined)
@@ -111,7 +118,7 @@ test('buttons change the posture and verify the ledger', async ($, on) => {
 test('/pg-scan sends the bytes and sums up', async ($, on) => {
   const calls = world(on)
   const { text } = await run($, 'pg-scan', '"/tmp/my loan.pdf"')
-  expect(text).toBe('BLOCK: x · 1/3 chunks flagged · 2 hidden-text signals')
+  expect(text).toBe('BLOCK: x · 1 flagged · 2 hidden-text signals')
   expect(calls[0].headers['X-Filename']).toBe('my%20loan.pdf')
   expect(calls[0].body).toBe('hi')
 })

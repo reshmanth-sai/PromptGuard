@@ -981,6 +981,12 @@ html, body {
   border: 1px solid var(--state-secure);
 }
 
+.decision-callout-badge.review {
+  color: var(--state-warning);
+  background: var(--state-warning-subtle);
+  border: 1px solid var(--state-warning);
+}
+
 .decision-callout-badge.block {
   color: var(--state-breach);
   background: var(--state-breach-subtle);

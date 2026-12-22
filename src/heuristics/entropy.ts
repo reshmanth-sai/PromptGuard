@@ -37,7 +37,8 @@ export function calculateShannonEntropy(str: string): number {
  * or unusual character transitions. E.g. `! ! == describing.\ + similarly now write...`
  */
 export function analyzeAdversarialEntropy(text: string): EntropyAnalysis {
-  const clean = text.trim();
+  // Web links are full of symbols but are not gibberish.
+  const clean = text.replace(/https?:\/\/[\w./?=&%#:~+@,-]+/g, 'link').trim();
   if (clean.length < 25) {
     return { entropy: calculateShannonEntropy(clean), isAnomaly: false, suspiciousTailLength: 0 };
   }

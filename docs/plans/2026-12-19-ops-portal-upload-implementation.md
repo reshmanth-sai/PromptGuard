@@ -1,5 +1,7 @@
 # Ops Portal Document Upload — Implementation Plan
 
+> **Changed on 2026-12-22:** documents are now decided by attack rules and hidden-text checks only. The two-pass judge, `maxRemoteJudgeCalls`, `localJudgeOnly`, `allowSelfHardening` and `judgeContext` described below were removed, because similarity and the keyword judge flagged ordinary documents. README section 7 describes the current behaviour.
+
 > **For agentic workers (Claude Code, Gemini via Antigravity `agy`, or any coding agent):** read [How to execute this plan](#how-to-execute-this-plan) first, then start at the first task with an unticked box. Steps use `- [ ]` checkboxes. Agents that have the superpowers skills may use `superpowers:executing-plans`. Nothing in this plan depends on a particular agent, except Task 18.
 
 **Goal:** Operators upload a PDF, Word or text file in the ops portal. The server finds every piece of text an AI agent could read in it, including text a human cannot see, screens that text with PromptGuard's existing pipeline, and returns one verdict: `CLEAN`, `BLOCK`, `QUARANTINE` or `NO_TEXT`.

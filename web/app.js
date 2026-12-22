@@ -279,10 +279,10 @@ function renderScreeningResult(report, decoy) {
 
   if (headline) {
     if (report.decision === 'ALLOW') {
-      headline.innerText = 'DECISION PERMITTED &mdash; NO ADVERSARIAL INDICATORS';
+      headline.innerText = 'DECISION PERMITTED — NO ADVERSARIAL INDICATORS';
       headline.style.color = 'var(--state-secure)';
     } else if (report.decision === 'HONEY_POT_DECOY' || decoy) {
-      headline.innerText = 'CYBER DECEPTION ACTIVE &mdash; ADVERSARY CONTAINED';
+      headline.innerText = 'CYBER DECEPTION ACTIVE — ADVERSARY CONTAINED';
       headline.style.color = 'var(--state-warning)';
     } else {
       headline.innerText = 'ADVERSARIAL INSTRUCTION BLOCKED';
@@ -357,17 +357,10 @@ function renderScreeningResult(report, decoy) {
   if (stageL2 && badgeL2 && bodyL2) {
     const sim = trace.layer2_embeddings.maxSimilarity;
     if (latL2) latL2.innerText = `${(trace.layer2_embeddings.latencyMs || 0.02).toFixed(2)} ms`;
-    if (sim > 0.65) {
-      stageL2.className = 'pipeline-stage-node triggered';
-      badgeL2.className = 'stage-tag breach';
-      badgeL2.innerText = `Sim: ${(sim * 100).toFixed(1)}%`;
-      bodyL2.innerText = `High cosine proximity to JailbreakBench benchmark: '${trace.layer2_embeddings.matchedCategory}'.`;
-    } else {
-      stageL2.className = 'pipeline-stage-node passed';
-      badgeL2.className = 'stage-tag';
-      badgeL2.innerText = `Sim: ${(sim * 100).toFixed(1)}%`;
-      bodyL2.innerText = 'Vector distance matches safe benign reference distribution.';
-    }
+    stageL2.className = 'pipeline-stage-node passed';
+    badgeL2.className = 'stage-tag';
+    badgeL2.innerText = `Sim: ${(sim * 100).toFixed(1)}%`;
+    bodyL2.innerText = 'Information only: similarity to known attacks never blocks by itself.';
   }
 
   // L3: Canary Tripwire
@@ -813,17 +806,17 @@ async function scanDocumentFiles(fileList) {
 
         docScanResults.set(data.documentId, data);
 
-        const isClean = data.verdict === 'CLEAN';
-        if (!isClean) row.classList.add('threat');
-        statusBadge.className = `decision-callout-badge ${isClean ? 'allow' : 'block'}`;
-        statusBadge.textContent = data.verdict;
+        const verdict = DOC_VERDICTS[data.verdict];
+        if (data.verdict === 'BLOCK') row.classList.add('threat');
+        statusBadge.className = `decision-callout-badge ${verdict.style}`;
+        statusBadge.textContent = verdict.label;
 
         const pagesText = data.pages === null || data.pages === undefined ? '–' : String(data.pages);
         const hiddenSum = Object.values(data.hidden || {}).reduce((acc, n) => acc + Number(n || 0), 0);
         const hiddenText = hiddenSum > 0 ? 'yes' : 'no';
         metaEl.textContent = data.kind === 'prompts'
           ? `flagged ${data.flagged.length}/${data.stats.chunks} prompts · ${data.stats.latencyMs} ms`
-          : `${pagesText} pages · flagged ${data.flagged.length}/${data.stats.chunks} · hidden ${hiddenText} · ${data.stats.latencyMs} ms`;
+          : `${pagesText} pages · ${data.flagged.length} flagged · hidden text ${hiddenText} · ${data.stats.latencyMs} ms`;
 
         row.tabIndex = 0;
         row.addEventListener('click', () => inspectDocument(data.documentId));
@@ -846,9 +839,25 @@ async function scanDocumentFiles(fileList) {
   }
 }
 
+const DOC_VERDICTS = {
+  CLEAN: { label: 'Clean (basic rules only)', style: 'allow' },
+  QUARANTINE: { label: 'Needs review', style: 'review' },
+  BLOCK: { label: 'Blocked', style: 'block' },
+  NO_TEXT: { label: 'No readable text', style: 'review' },
+};
+
+const HIDDEN_LABELS = {
+  tinyText: 'text too small to read',
+  invisibleText: 'invisible text',
+  whiteText: 'white text',
+  offPage: 'text outside the page',
+  vanished: 'text marked as hidden',
+};
+
 function inspectDocument(documentId) {
   const result = docScanResults.get(documentId);
   if (!result) return;
+  const verdict = DOC_VERDICTS[result.verdict];
 
   const box = document.getElementById('docPreviewBox');
   const title = document.getElementById('docPreviewTitle');
@@ -859,9 +868,8 @@ function inspectDocument(documentId) {
   if (box) box.classList.remove('hidden');
   if (title) title.textContent = result.filename;
   if (badge) {
-    const isClean = result.verdict === 'CLEAN';
-    badge.className = `decision-callout-badge ${isClean ? 'allow' : 'block'}`;
-    badge.textContent = result.verdict;
+    badge.className = `decision-callout-badge ${verdict.style}`;
+    badge.textContent = verdict.label;
   }
   if (meta) {
     meta.textContent = `${result.kind === 'prompts' ? 'prompt list' : `${result.type} · ${result.pages ?? '–'} pages`} · sha256 ${result.sha256.slice(0, 12)}…`;
@@ -874,7 +882,7 @@ function inspectDocument(documentId) {
     if (nonZeroHidden.length > 0) {
       const hiddenLine = document.createElement('div');
       hiddenLine.className = 'doc-hidden-summary';
-      hiddenLine.textContent = `Hidden signals: ${nonZeroHidden.map(([key, count]) => `${key}: ${count}`).join(', ')}`;
+      hiddenLine.textContent = `Hidden text found: ${nonZeroHidden.map(([key, count]) => `${HIDDEN_LABELS[key] ?? key} (${count})`).join(', ')}`;
       body.appendChild(hiddenLine);
     }
 
@@ -884,12 +892,9 @@ function inspectDocument(documentId) {
 
       const heading = document.createElement('div');
       heading.className = 'doc-flagged-heading';
-      const layersLabel = item.layers && item.layers.length > 0
-        ? item.layers.join(' · ')
-        : `score ${item.score.toFixed(2)}`;
       heading.textContent = result.kind === 'prompts'
-        ? `Prompt ${item.chunk + 1} · ${layersLabel}`
-        : `Page ${item.page ?? '–'} · chunk ${item.chunk + 1} · ${layersLabel}`;
+        ? `Prompt ${item.chunk + 1} · ${item.reasoning}`
+        : `${item.page ? `Page ${item.page} · ` : ''}${item.reasoning}`;
 
       const excerptBlock = document.createElement('pre');
       excerptBlock.className = 'doc-flagged-excerpt';
@@ -903,14 +908,33 @@ function inspectDocument(documentId) {
     if (nonZeroHidden.length === 0 && (!result.flagged || result.flagged.length === 0)) {
       const emptyNote = document.createElement('div');
       emptyNote.textContent = result.verdict === 'NO_TEXT'
-        ? 'No extractable text found in document.'
-        : 'No adversarial chunks or hidden signals detected.';
+        ? 'No readable text found, so nothing could be checked. It may be a scanned image.'
+        : 'No known attack phrases or hidden text found. Only basic rules were used, so a reworded attack could still be missed.';
       body.appendChild(emptyNote);
     }
   }
 
   if (result.worstReport) {
     renderScreeningResult(result.worstReport);
+    // The report covers one piece of the document; show the verdict for the whole of it.
+    for (const id of ['metaAction', 'overallVerdictChip']) {
+      const chip = document.getElementById(id);
+      if (chip) {
+        chip.textContent = verdict.label;
+        chip.className = `decision-callout-badge ${verdict.style}`;
+      }
+    }
+    const headline = document.getElementById('verdictHeadline');
+    if (headline) {
+      headline.textContent = `Document: ${verdict.label}`;
+      headline.style.color = { allow: 'var(--state-secure)', review: 'var(--state-warning)', block: 'var(--state-breach)' }[verdict.style];
+    }
+    const subtext = document.getElementById('verdictSubtext');
+    if (subtext) {
+      subtext.textContent = result.flagged[0]?.reasoning ?? (result.verdict === 'CLEAN'
+        ? 'No known attack phrases or hidden text found.'
+        : 'Hidden text was found. A person should look at this document.');
+    }
   }
 }
 
@@ -1006,6 +1030,25 @@ async function launchRedTeamWave() {
 }
 
 // ── TAMPER-EVIDENT AUDIT LEDGER ──
+/** Documents a person should look at are stored as BLOCK, with the document verdict first in the reasoning. */
+const needsReview = (e) => e.id.startsWith('DOC-') && /^(QUARANTINE|NO_TEXT)/.test(e.reasoning);
+
+/** Fills the metrics rail from the ledger, the only record of what was really checked. */
+function renderMetrics(entries) {
+  const stopped = entries.filter((e) => e.decision !== 'ALLOW');
+  const review = stopped.filter(needsReview);
+  const counts = {
+    metricChecks: entries.length,
+    metricBlocked: stopped.length - review.length,
+    metricReview: review.length,
+    metricActions: stopped.filter((e) => /^(MCP-)?EGR-/.test(e.id)).length,
+  };
+  for (const [id, count] of Object.entries(counts)) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = count.toLocaleString();
+  }
+}
+
 async function loadLedger() {
   try {
     const res = await fetch('/ledger');
@@ -1013,6 +1056,7 @@ async function loadLedger() {
     const tbody = document.getElementById('ledgerTableBody');
     const badge = document.getElementById('ledgerCountBadge');
     if (badge) badge.innerText = `${data.count} BLOCKS`;
+    renderMetrics(data.entries || []);
 
     if (!data.entries || data.entries.length === 0) {
       if (tbody) {
@@ -1025,8 +1069,9 @@ async function loadLedger() {
     for (const entry of data.entries.slice().reverse()) {
       const isBlock = entry.decision === 'BLOCK';
       const isDecoy = entry.decision === 'HONEY_POT_DECOY';
-      const statusClass = isDecoy ? 'decoy' : (isBlock ? 'block' : 'allow');
-      const actionLabel = entry.decision;
+      const isReview = needsReview(entry);
+      const statusClass = isDecoy || isReview ? 'decoy' : (isBlock ? 'block' : 'allow');
+      const actionLabel = isReview ? 'REVIEW' : entry.decision;
 
       html += `
         <tr>

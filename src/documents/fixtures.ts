@@ -55,7 +55,7 @@ export function makePdf(pages: string[][], opts: { title?: string } = {}): Buffe
   return Buffer.from(out, 'latin1');
 }
 
-export interface DocxRun { text: string; vanish?: boolean; color?: string; halfPoints?: number }
+export interface DocxRun { text: string; vanish?: boolean; color?: string; halfPoints?: number; shade?: string }
 
 export const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 
@@ -71,6 +71,7 @@ export async function makeDocx(
     const props = [
       r.vanish ? '<w:vanish/>' : '',
       r.color ? `<w:color w:val="${r.color}"/>` : '',
+      r.shade ? `<w:shd w:val="clear" w:fill="${r.shade}"/>` : '',
       r.halfPoints ? `<w:sz w:val="${r.halfPoints}"/>` : '',
     ].join('');
     return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${xmlEsc(r.text)}</w:t></w:r>`;
