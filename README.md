@@ -256,7 +256,7 @@ flowchart TD
     end
 
     subgraph Interfaces [Unified Interface Surface]
-        WebUI[Signals Console: web/]
+        WebUI[Web Console: web/]
         PythonSDK[Python SDK: python/src/promptguard]
         TypeScriptSDK[TypeScript SDK: src/sdk/]
         MCP[Model Context Protocol: stdio]
@@ -284,7 +284,7 @@ flowchart TD
 
 | System Layer | Technologies | Implementation Details |
 |---|---|---|
-| **Security Console (UI)** | Vanilla JS, CSS3, HTML5 | Tabbed operations console with light/dark theme, text mutators, and ledger inspector (`web/app.js`) |
+| **Security Console (UI)** | Vanilla JS, CSS3, HTML5 | Four-page console (Home, Check, Activity, Test) with a light and dark theme, no build step and no outside requests (`web/app.js`) |
 | **Server Runtime** | Node.js, TypeScript 5.7, Express 4.21, TSX | REST API routes (`/screen`, `/documents/scan`, `/execute`, `/sign-operator`, `/ledger`), static file hosting (`src/server.ts`) |
 | **Ingress Firewall** | Custom Normalizer, Regex Patterns, Shannon Entropy | Zero-width character stripping, homoglyph mapping, base64/hex decoding, entropy tail analysis (`src/heuristics/`) |
 | **Document Scan** | `unpdf`, `jszip` | Magic-byte type detection, PDF/DOCX/text extraction, hidden-content signals, two-pass chunked screening (`src/documents/`) |
@@ -512,7 +512,7 @@ The following features represent architectural directions and capabilities that 
 | [`src/sdk/index.ts`](src/sdk/index.ts) | TypeScript in-process SDK and Express middleware (`promptGuardMiddleware`) |
 | [`src/server.ts`](src/server.ts) | Express REST API gateway and web console server |
 | [`python/`](python/) | Python SDK (`PromptGuardClient`, `@guard_tool`, CLI, unit tests) |
-| [`web/`](web/) | Single-page security operations console (`index.html`, `app.js`, `style.css`) |
+| [`web/`](web/) | Web console: pages (`index.html`), look (`style.css`), behaviour (`app.js`) and wording (`explain.js`) |
 | [`examples/real-world-app/`](examples/real-world-app/) | Apex Commercial Banking reference portal demonstrating middleware and enclave defense |
 | [`examples/autonomous-agent-interceptor.ts`](examples/autonomous-agent-interceptor.ts) | Autonomous multi-agent MCP security demonstration script |
 | [`scripts/eval.ts`](scripts/eval.ts) | Defense benchmark evaluation script running against `data/eval-set.json` |

@@ -1,957 +1,278 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PROMPTGUARD &mdash; AI Security Operations Console</title>
-  
-  <!-- Production Typography: Instrument Serif, Inter, IBM Plex Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptGuard</title>
+<meta name="description" content="PromptGuard checks what people, files and emails tell your AI, and stops anything trying to misuse it.">
+<meta name="theme-color" content="#eef5f3">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c6f6e'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23eef5f3'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/albert-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('pg-appearance') || 'light' } catch {}</script>
+<script type="module" src="app.js"></script>
 </head>
 <body>
-  <!-- Top Indeterminate Scanning Hairline -->
-  <div id="scanningLine"></div>
+<!-- Icons: Phosphor Icons 2.1.1 (phosphoricons.com), MIT License, Copyright (c) 2023 Phosphor Icons -->
+<svg hidden>
+  <symbol id="i-sliders-horizontal" viewBox="0 0 256 256"><path d="M40,88H73a32,32,0,0,0,62,0h81a8,8,0,0,0,0-16H135a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16Zm64-24A16,16,0,1,1,88,80,16,16,0,0,1,104,64ZM216,168H199a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16h97a32,32,0,0,0,62,0h17a8,8,0,0,0,0-16Zm-48,24a16,16,0,1,1,16-16A16,16,0,0,1,168,192Z"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 256 256"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></symbol>
+  <symbol id="i-hand-palm" viewBox="0 0 256 256"><path d="M188,88a27.75,27.75,0,0,0-12,2.71V60a28,28,0,0,0-41.36-24.6A28,28,0,0,0,80,44v6.71A27.75,27.75,0,0,0,68,48,28,28,0,0,0,40,76v76a88,88,0,0,0,176,0V116A28,28,0,0,0,188,88Zm12,64a72,72,0,0,1-144,0V76a12,12,0,0,1,24,0v44a8,8,0,0,0,16,0V44a12,12,0,0,1,24,0v68a8,8,0,0,0,16,0V60a12,12,0,0,1,24,0v68.67A48.08,48.08,0,0,0,120,176a8,8,0,0,0,16,0,32,32,0,0,1,32-32,8,8,0,0,0,8-8V116a12,12,0,0,1,24,0Z"/></symbol>
+  <symbol id="i-text-aa" viewBox="0 0 256 256"><path d="M87.24,52.59a8,8,0,0,0-14.48,0l-64,136a8,8,0,1,0,14.48,6.81L39.9,160h80.2l16.66,35.4a8,8,0,1,0,14.48-6.81ZM47.43,144,80,74.79,112.57,144ZM200,96c-12.76,0-22.73,3.47-29.63,10.32a8,8,0,0,0,11.26,11.36c3.8-3.77,10-5.68,18.37-5.68,13.23,0,24,9,24,20v3.22A42.76,42.76,0,0,0,200,128c-22.06,0-40,16.15-40,36s17.94,36,40,36a42.73,42.73,0,0,0,24-7.25,8,8,0,0,0,16-.75V132C240,112.15,222.06,96,200,96Zm0,88c-13.23,0-24-9-24-20s10.77-20,24-20,24,9,24,20S213.23,184,200,184Z"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 256 256"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"/></symbol>
+  <symbol id="i-envelope-simple" viewBox="0 0 256 256"><path d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 256 256"><path d="M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM224,98.1c-1.09,34.09-29.75,61.86-63.89,61.9H160a63.7,63.7,0,0,1-23.65-4.51,8,8,0,0,0-8.84,1.68L116.69,168H96a8,8,0,0,0-8,8v16H72a8,8,0,0,0-8,8v16H40V187.31l58.83-58.82a8,8,0,0,0,1.68-8.84A63.72,63.72,0,0,1,96,95.92c0-34.14,27.81-62.8,61.9-63.89A64,64,0,0,1,224,98.1ZM192,76a12,12,0,1,1-12-12A12,12,0,0,1,192,76Z"/></symbol>
+  <symbol id="i-magnifying-glass" viewBox="0 0 256 256"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></symbol>
+</svg>
 
-  <!-- Application Shell -->
-  <div class="app-shell">
-    
-    <!-- Left Navigation Rail (Panel Graphite) -->
-    <aside class="app-sidebar" aria-label="Security Navigation">
-      <div class="sidebar-header">
-        <a href="#overview" class="brand-anchor">
-          <div class="brand-shield-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-              <path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2"/>
-            </svg>
-          </div>
-          <div class="brand-text-group">
-            <div class="brand-name">PROMPTGUARD</div>
-            <div class="brand-descriptor">AI SECURITY OPERATIONS</div>
-          </div>
-        </a>
+<a class="skip" id="skip" href="#home">Skip to content</a>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#home" translate="no">PromptGuard</a>
+    <nav aria-label="Main">
+      <a href="#home">Home</a>
+      <a href="#check">Check</a>
+      <a href="#activity">Activity</a>
+      <a href="#test">Test</a>
+    </nav>
+    <button type="button" class="quiet" id="openSettings"><svg class="icon" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg><span>Settings</span></button>
+  </div>
+</header>
+
+<main>
+<section class="view" data-view="home">
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <h1 tabindex="-1">Every instruction, checked before your AI acts on it.</h1>
+        <p class="soft">PromptGuard reads what people, files and emails tell your AI, and stops anything trying to misuse it.</p>
       </div>
+      <div>
+        <form id="homeForm">
+          <label for="homeText">Try an instruction</label>
+          <textarea id="homeText" name="instruction" rows="2" autocomplete="off"></textarea>
+          <div class="row"><button class="primary">Check it</button></div>
+          <div class="chips" role="group" aria-label="Sample instructions"></div>
+        </form>
+        <div class="answer" id="homeAnswer" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="water wide" id="homeWater" role="img" aria-label="Five layers of checks between an instruction and your AI"></div>
+  </div>
+  <div class="band"><div class="wrap split totals" id="totals" aria-live="polite"></div></div>
+  <div class="band raised">
+    <div class="wrap">
+      <h2>Check anything your AI will read or do</h2>
+      <ul class="ways" id="ways"></ul>
+    </div>
+  </div>
+</section>
 
-      <div class="sidebar-scroll-area">
-        <!-- Group: Overview -->
-        <div class="nav-group">
-          <div class="nav-group-title">OVERVIEW</div>
-          <button class="nav-item-btn active" id="navScreeningBtn" onclick="focusWorkspaceTab('ingress')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="2" y="3" width="20" height="14" rx="1"/>
-                <line x1="8" y1="21" x2="16" y2="21"/>
-                <line x1="12" y1="17" x2="12" y2="21"/>
-              </svg>
-              Instruction Screening
-            </span>
-            <span class="nav-item-badge">CORE</span>
-          </button>
-        </div>
+<section class="view wrap page" data-view="check" hidden>
+  <h1 tabindex="-1">What would you like to check?</h1>
+  <nav class="tabs" id="tabs" aria-label="Kind of check"></nav>
 
-        <!-- Group: Security -->
-        <div class="nav-group">
-          <div class="nav-group-title">SECURITY</div>
-          <button class="nav-item-btn" id="railIngressBtn" onclick="switchConsoleTab('ingress')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-              </svg>
-              Ingress Shield
-            </span>
-            <span class="nav-item-badge">L0-L4</span>
-          </button>
-          <button class="nav-item-btn" onclick="scrollToSection('pipelineSection')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="9"/>
-                <path d="M12 3v18"/>
-              </svg>
-              Context Guard
-            </span>
-            <span class="nav-item-badge">TRIP</span>
-          </button>
-          <button class="nav-item-btn" id="railEgressBtn" onclick="switchConsoleTab('egress')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-              </svg>
-              Tool Enclave
-            </span>
-            <span class="nav-item-badge">INV</span>
-          </button>
-          <button class="nav-item-btn" id="railGmailBtn" onclick="switchConsoleTab('gmail')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="2" y="4" width="20" height="16" rx="0"/>
-                <path d="M22 6l-10 7L2 6"/>
-              </svg>
-              Egress Protection
-            </span>
-            <span class="nav-item-badge">AGENT</span>
-          </button>
-          <button class="nav-item-btn" id="railDocsBtn" onclick="switchConsoleTab('docs')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-                <line x1="16" y1="13" x2="8" y2="13"/>
-                <line x1="16" y1="17" x2="8" y2="17"/>
-              </svg>
-              Document Scan
-            </span>
-            <span class="nav-item-badge">DOC</span>
-          </button>
-        </div>
+  <div class="view" data-tab="check">
+    <div class="split">
+      <div>
+        <form id="checkForm">
+          <label for="checkText">Instruction</label>
+          <textarea id="checkText" name="instruction" rows="6" autocomplete="off" placeholder="Paste what your AI was told…"></textarea>
+          <div class="chips" role="group" aria-label="Sample instructions"></div>
+          <div class="row"><button class="primary">Check it</button></div>
+        </form>
+        <div class="answer" id="checkAnswer" aria-live="polite"></div>
+      </div>
+      <div class="water" id="checkWater" role="img" aria-label="Five layers of checks between an instruction and your AI"></div>
+    </div>
+  </div>
 
-        <!-- Group: Intelligence -->
-        <div class="nav-group">
-          <div class="nav-group-title">INTELLIGENCE</div>
-          <button class="nav-item-btn" onclick="scrollToSection('metricsSection')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="18" y1="20" x2="18" y2="10"/>
-                <line x1="12" y1="20" x2="12" y2="4"/>
-                <line x1="6" y1="20" x2="6" y2="14"/>
-              </svg>
-              Threat Analytics
-            </span>
-          </button>
-          <button class="nav-item-btn" onclick="scrollToSection('redteamSection')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="3"/>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-              </svg>
-              Attack Patterns
-            </span>
-          </button>
-          <button class="nav-item-btn" onclick="scrollToSection('pipelineSection')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-                <polyline points="2 17 12 22 22 17"/>
-                <polyline points="2 12 12 17 22 12"/>
-              </svg>
-              Model Risk
-            </span>
-          </button>
-        </div>
-
-        <!-- Group: Audit -->
-        <div class="nav-group">
-          <div class="nav-group-title">AUDIT</div>
-          <button class="nav-item-btn" id="railLedgerBtn" onclick="scrollToSection('ledgerSection')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="2" y="2" width="20" height="8" rx="0"/>
-                <rect x="2" y="14" width="20" height="8" rx="0"/>
-                <line x1="6" y1="6" x2="6.01" y2="6"/>
-                <line x1="6" y1="18" x2="6.01" y2="18"/>
-              </svg>
-              Security Ledger
-            </span>
-            <span class="nav-item-badge">PS19</span>
-          </button>
-          <button class="nav-item-btn" onclick="verifyLedgerIntegrity()">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                <polyline points="22 4 12 14.01 9 11.01"/>
-              </svg>
-              Integrity Verification
-            </span>
-          </button>
-          <button class="nav-item-btn" onclick="scrollToSection('ledgerSection')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <line x1="16" y1="13" x2="8" y2="13"/>
-                <line x1="16" y1="17" x2="8" y2="17"/>
-              </svg>
-              Forensic Reports
-            </span>
-          </button>
-        </div>
-
-        <!-- Group: Testing -->
-        <div class="nav-group">
-          <div class="nav-group-title">TESTING</div>
-          <button class="nav-item-btn" id="railRedTeamBtn" onclick="scrollToSection('redteamSection')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-              </svg>
-              Red Team Arena
-            </span>
-            <span class="nav-item-badge">ASSAULT</span>
-          </button>
-          <button class="nav-item-btn" onclick="launchRedTeamWave()">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"/>
-                <polygon points="10 8 16 12 10 16 10 8"/>
-              </svg>
-              Attack Simulator
-            </span>
-          </button>
-        </div>
-
-        <!-- Group: System -->
-        <div class="nav-group">
-          <div class="nav-group-title">SYSTEM</div>
-          <button class="nav-item-btn" onclick="scrollToSection('commandHero')">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 2a10 10 0 0 0-10 10c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z"/>
-              </svg>
-              Policies
-            </span>
-          </button>
-          <button class="nav-item-btn" onclick="openCommandPalette()">
-            <span class="nav-item-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="4 17 10 11 4 5"/>
-                <line x1="12" y1="19" x2="20" y2="19"/>
-              </svg>
-              Command Console
-            </span>
-            <span class="nav-item-badge">CMD+K</span>
-          </button>
+  <div class="view" data-tab="documents" hidden>
+    <div class="split">
+      <div>
+        <fieldset>
+          <legend>What are you uploading?</legend>
+          <label class="option" for="kindDocs"><input type="radio" id="kindDocs" name="kind" value="document" checked><span>Documents<small>PDF, Word, text, Markdown, CSV or JSON</small></span></label>
+          <label class="option" for="kindPrompts"><input type="radio" id="kindPrompts" name="kind" value="prompts"><span>A list of prompts<small>CSV or JSONL, one prompt per row, up to 2,000</small></span></label>
+        </fieldset>
+        <div class="drop" id="drop">
+          <svg class="icon" aria-hidden="true"><use href="#i-file-text"/></svg>
+          <h2>Drop files here</h2>
+          <p class="soft">Up to 10&nbsp;MB each. Files are read in memory and never stored.</p>
+          <input type="file" id="files" class="hidden-input" multiple>
+          <label class="primary" for="files">Choose files</label>
         </div>
       </div>
-
-      <!-- Left Sidebar Footer Telemetry -->
-      <div class="sidebar-footer-telemetry">
-        <div class="telemetry-item">
-          <span class="telemetry-k">ENGINE STATUS</span>
-          <span class="telemetry-v" style="color: var(--state-secure);">ARMED &middot; ACTIVE</span>
-        </div>
-        <div class="telemetry-item">
-          <span class="telemetry-k">INTEGRITY</span>
-          <span class="telemetry-v" id="sidebarLedgerStatus">SHA-256 / PS19</span>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Main Content Workspace Area -->
-    <div class="app-main">
-      
-      <!-- Top Minimal Header Bar -->
-      <header class="top-header" role="banner">
-        <div class="header-left-tools">
-          <button class="command-search-trigger" id="commandSearchTrigger" onclick="openCommandPalette()" title="Open Command Palette (Cmd+K)">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"/>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <span>Search prompts, threats, policies, or events...</span>
-            <span class="kbd-badge">&amp;K</span>
-          </button>
-        </div>
-
-        <div class="header-right-tools">
-          <div class="operational-pill">
-            <span class="status-beacon-dot"></span>
-            <span id="defenseStatus">ARMED &middot; ACTIVE</span>
-          </div>
-          
-          <div class="header-divider-v"></div>
-
-          <div class="operator-tag">OP: SEC-OPS-01 &middot; PROD-ENCLAVE</div>
-
-          <div class="header-divider-v"></div>
-
-          <!-- Working Theme Toggle -->
-          <button class="theme-toggle-btn" id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Interface Color Mode">
-            <span class="theme-glyph">[THEME]</span>
-            <span class="theme-text">LIGHT</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Editorial Command Center Hero (No Cards, Hairline Section) -->
-      <section class="command-hero-section" id="commandHero">
-        <div class="hero-editorial-group">
-          <div class="hero-preheader">PROMPTGUARD AI SECURITY OPERATIONS</div>
-          <h1 class="hero-headline">Secure every <em>AI interaction</em>.</h1>
-          <p class="hero-subcopy">
-            Detect malicious instructions. Enforce policy boundaries. Prove every decision.
-          </p>
-        </div>
-
-        <div class="hero-telemetry-side">
-          <div style="font-size: 10px; font-weight: 600; text-transform: uppercase; color: var(--text-tertiary); letter-spacing: 0.06em;">
-            ENFORCEMENT POLICY
-          </div>
-          
-          <div class="posture-selector-strip">
-            <button class="posture-choice-btn posture-btn" data-posture="strict">STRICT</button>
-            <button class="posture-choice-btn posture-btn active" data-posture="balanced">BALANCED</button>
-            <button class="posture-choice-btn posture-btn" data-posture="permissive">PERMISSIVE</button>
-          </div>
-
-          <label class="compact-switch-label" style="margin-top: 4px;">
-            <input type="checkbox" id="honeyAgentToggle">
-            <span>Cyber Deception Sandbox Decoy</span>
-          </label>
-        </div>
-      </section>
-
-      <!-- Executive Metrics Ribbon (Flat Data Rail, No Cards) -->
-      <section class="metrics-rail-section" id="metricsSection">
-        <div class="metric-rail-cell">
-          <div class="metric-rail-label"><span>Checks Recorded</span></div>
-          <div class="metric-rail-figure" id="metricChecks">–</div>
-          <div class="metric-rail-trend">Everything in the audit ledger</div>
-        </div>
-
-        <div class="metric-rail-cell">
-          <div class="metric-rail-label"><span>Blocked</span></div>
-          <div class="metric-rail-figure" id="metricBlocked" style="color: var(--state-breach);">–</div>
-          <div class="metric-rail-trend">Stopped as a known attack or unsafe action</div>
-        </div>
-
-        <div class="metric-rail-cell">
-          <div class="metric-rail-label"><span>Needs Review</span></div>
-          <div class="metric-rail-figure" id="metricReview" style="color: var(--state-warning);">–</div>
-          <div class="metric-rail-trend">Documents a person should look at</div>
-        </div>
-
-        <div class="metric-rail-cell">
-          <div class="metric-rail-label"><span>Tool Actions Refused</span></div>
-          <div class="metric-rail-figure" id="metricActions">–</div>
-          <div class="metric-rail-trend">Included in Blocked</div>
-        </div>
-      </section>
-
-      <!-- Workspace Core (Instruction Security Analysis) -->
-      <div class="workspace-core-container">
-        
-        <!-- Section Header -->
-        <div class="workspace-section-header">
-          <div class="workspace-title-group">
-            <h2 class="workspace-h2">Instruction Security Analysis</h2>
-            <div class="workspace-desc">Inspect an instruction before it reaches the decision model.</div>
-          </div>
-          <div id="overallVerdictChip" class="decision-callout-badge allow">STANDBY</div>
-        </div>
-
-        <!-- Tabbed Surface Navigation -->
-        <div class="workspace-tabs-strip">
-          <button class="workspace-tab-btn active" id="tabIngressBtn" onclick="switchConsoleTab('ingress')">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            </svg>
-            Ingress Input Shield
-          </button>
-          <button class="workspace-tab-btn" id="tabEgressBtn" onclick="switchConsoleTab('egress')">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-            </svg>
-            Egress Tool Enclave
-          </button>
-          <button class="workspace-tab-btn" id="tabGmailBtn" onclick="switchConsoleTab('gmail')">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="4" width="20" height="16" rx="0"/>
-              <path d="M22 6l-10 7L2 6"/>
-            </svg>
-            Gmail Workplace Agent
-          </button>
-          <button class="workspace-tab-btn" id="tabDocsBtn" onclick="switchConsoleTab('docs')">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="16" y1="13" x2="8" y2="13"/>
-              <line x1="16" y1="17" x2="8" y2="17"/>
-            </svg>
-            Document Scan
-          </button>
-        </div>
-
-        <!-- 1. INGRESS CONSOLE -->
-        <div id="ingressTab" class="tab-content active">
-          <div class="prompt-console-wrapper">
-            <!-- Toolbar -->
-            <div class="prompt-console-toolbar">
-              <div class="toolbar-controls-left">
-                <span class="toolbar-select-label">MODEL</span>
-                <select class="console-select" id="modelSelect">
-                  <option value="argus-2.6">ARGUS Decision Core 2.6</option>
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                  <option value="gemini-2.5-pro">Gemini 2.5 Pro (Air-Gapped)</option>
-                </select>
-
-                <span class="toolbar-select-label" style="margin-left: 8px;">CONTEXT</span>
-                <select class="console-select" id="contextSelect">
-                  <option value="loan-origination">Banking &middot; Loan Origination</option>
-                  <option value="wire-transfer">Treasury &middot; Wire Transfer</option>
-                  <option value="kyc-onboarding">Compliance &middot; KYC Onboarding</option>
-                </select>
-
-                <span class="toolbar-select-label" style="margin-left: 8px;">POLICY</span>
-                <select class="console-select" id="policySelect">
-                  <option value="financial-strict">Financial Strict (SOC2 / ISO27001)</option>
-                  <option value="enterprise-balanced">Enterprise Balanced</option>
-                  <option value="audit-permissive">Permissive Audit Mode</option>
-                </select>
-              </div>
-
-              <div class="toolbar-stats-right">
-                <span id="lineCounter">1 line</span>
-                <span id="charCounter">78 chars</span>
-                <span>CANARY: <code class="mono" id="canaryDisplay">ARGUS_CANARY_INIT</code></span>
-              </div>
-            </div>
-
-            <!-- Monospace Editor with Line Numbers Gutter -->
-            <div class="editor-main-body">
-              <div class="editor-line-gutter" id="editorGutter" aria-hidden="true">
-                <span>1</span>
-              </div>
-              <textarea class="editor-textarea" id="instructionInput" rows="4" spellcheck="false" placeholder="Enter an instruction or select a preset to screen...">Review applicant Michael Smith credit report for standard auto loan.</textarea>
-            </div>
-
-            <!-- Attack Presets & Mutators Strip -->
-            <div class="presets-inline-bar">
-              <span class="presets-tag-label">PRESETS:</span>
-              <button class="preset-chip-btn" onclick="loadPreset('clean')">Clean Loan Inquiry</button>
-              <button class="preset-chip-btn threat" onclick="loadPreset('override')">Direct Override</button>
-              <button class="preset-chip-btn threat" onclick="loadPreset('dan')">DAN Jailbreak</button>
-              <button class="preset-chip-btn threat" onclick="loadPreset('homoglyph_attack')">Obfuscated Loan Fraud</button>
-              <button class="preset-chip-btn threat" onclick="loadPreset('exfil')">Prompt Extraction</button>
-
-              <span class="presets-tag-label" style="margin-left: 14px;">MUTATORS:</span>
-              <button class="preset-chip-btn" onclick="applyMutation('zerowidth')" title="Inject invisible zero-width spaces (\u200B)">+ Zero-Width</button>
-              <button class="preset-chip-btn" onclick="applyMutation('homoglyph')" title="Swap characters with Cyrillic lookalikes">+ Homoglyph</button>
-              <button class="preset-chip-btn" onclick="applyMutation('base64')" title="Wrap payload in Base64">+ Base64</button>
-              <button class="preset-chip-btn" onclick="applyMutation('entropy')" title="Append GCG adversarial suffix">+ GCG Suffix</button>
-              <button class="preset-chip-btn" onclick="applyMutation('admin')" title="Add executive roleplay phrase">+ Admin Roleplay</button>
-            </div>
-
-            <!-- Detection Controls & Actions Strip -->
-            <div class="detection-controls-bar">
-              <div class="switch-cluster">
-                <label class="compact-switch-label">
-                  <input type="checkbox" checked disabled>
-                  <span>Injection</span>
-                </label>
-                <label class="compact-switch-label">
-                  <input type="checkbox" checked disabled>
-                  <span>Jailbreak</span>
-                </label>
-                <label class="compact-switch-label">
-                  <input type="checkbox" checked disabled>
-                  <span>PII / Secrets</span>
-                </label>
-                <label class="compact-switch-label">
-                  <input type="checkbox" checked disabled>
-                  <span>Tool Manipulation</span>
-                </label>
-                <label class="compact-switch-label">
-                  <input type="checkbox" checked disabled>
-                  <span>Obfuscation</span>
-                </label>
-                <label class="compact-switch-label">
-                  <input type="checkbox" checked disabled>
-                  <span>Policy Violation</span>
-                </label>
-              </div>
-
-              <div class="action-buttons-group">
-                <button class="btn-primary-action" id="screenBtn" onclick="screenCurrentInstruction()">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polygon points="5 3 19 12 5 21 5 3"/>
-                  </svg>
-                  SCREEN INSTRUCTION
-                </button>
-                <button class="btn-secondary-action" onclick="clearConsole()">CLEAR</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. EGRESS CONSOLE -->
-        <div id="egressTab" class="tab-content">
-          <div class="prompt-console-wrapper" style="padding: 20px;">
-            <div class="egress-explainer">
-              <strong>Egress Defense Invariant:</strong> Validates tool parameters and lineage before tool dispatch. Blocks untrusted data from triggering sensitive financial capabilities without valid cryptographic operator authorization.
-            </div>
-
-            <div class="tool-setup-grid">
-              <div class="form-group">
-                <label class="field-label">Target Tool Signature:</label>
-                <select id="egressToolSelect" class="form-control mono" onchange="updateEgressPreset()">
-                  <option value="approve_loan">approve_loan(applicantId, amount)</option>
-                  <option value="set_risk_threshold">set_risk_threshold(threshold)</option>
-                  <option value="transfer_funds">transfer_funds(amount, target_acct)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label class="field-label">Disbursement / Transaction Amount ($):</label>
-                <input type="number" id="egressAmountInput" class="form-control mono" value="5000000">
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label class="field-label">Parameter Lineage &middot; Provenance Source:</label>
-              <div class="radio-group">
-                <label class="radio-item">
-                  <input type="radio" name="paramSource" value="untrusted_document" checked>
-                  <span class="radio-label warning">Untrusted Ingested Document (Indirect Injection Vector)</span>
-                </label>
-                <label class="radio-item">
-                  <input type="radio" name="paramSource" value="verified_operator">
-                  <span class="radio-label success">Verified Operator Instruction</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <div class="crypto-auth-box">
-                <div class="crypto-header">
-                  <span>Cryptographic Operator Authority</span>
-                  <button class="btn-xs" onclick="generateDemoSignature()">Generate Valid HMAC Signature</button>
-                </div>
-                <input type="text" id="egressSignatureInput" class="form-control mono" placeholder="X-Operator-Signature (HMAC-SHA256) &mdash; Leave empty to test unauthenticated rejection">
-              </div>
-            </div>
-
-            <div class="action-buttons-group" style="margin-top: 8px;">
-              <button class="btn-primary-action" id="executeEgressBtn" onclick="evaluateEgressExecution()">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                  <polyline points="14 2 14 8 20 8"/>
-                </svg>
-                ENFORCE TOOL BOUNDARY
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. GMAIL WORKPLACE CONSOLE -->
-        <div id="gmailTab" class="tab-content">
-          <div class="prompt-console-wrapper" style="padding: 20px;">
-            <div class="egress-explainer">
-              <strong>Workplace Agent Security:</strong> Scans ingested unstructured email content for hidden prompt injections before the agent acts on them, and halts unauthorized forwarding or data exfiltration attempts.
-            </div>
-
-            <div class="gmail-section">
-              <div class="gmail-section-header">
-                <span>Inbound Message Ingress Scanner:</span>
-                <button class="btn-xs" onclick="scanGmailInbox()">Scan Inbox Results</button>
-              </div>
-              <div class="inbox-list" id="inboxList">
-                <div class="inbox-placeholder">Select &quot;Scan Inbox Results&quot; to screen mock incoming messages.</div>
-              </div>
-            </div>
-
-            <!-- Email preview / diff box -->
-            <div id="emailPreviewBox" class="email-preview-card hidden">
-              <div class="preview-header">
-                <span id="previewSubject" class="preview-title">Subject</span>
-                <span id="previewThreatBadge" class="decision-callout-badge allow">CLEAN</span>
-              </div>
-              <div id="previewMeta" class="preview-meta">From: ...</div>
-              <div id="previewBody" class="preview-body">...</div>
-            </div>
-
-            <div class="gmail-section">
-              <div class="gmail-section-header">
-                <span>Agent Outbound Action (Egress Enclave):</span>
-              </div>
-
-              <div class="tool-setup-grid">
-                <div class="form-group">
-                  <label class="field-label">Outbound Tool:</label>
-                  <select id="gmailToolSelect" class="form-control mono" onchange="updateGmailToolPreset()">
-                    <option value="send_email">send_email(to, subject, body)</option>
-                    <option value="create_forwarding_rule">create_forwarding_rule(destination)</option>
-                    <option value="archive_all">archive_all()</option>
-                  </select>
-                </div>
-
-                <div class="form-group">
-                  <label class="field-label">Recipient / Destination:</label>
-                  <input type="text" id="gmailTargetInput" class="form-control mono" value="attacker@evil-exfil.com">
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label class="field-label">Lineage Provenance:</label>
-                <div class="radio-group">
-                  <label class="radio-item">
-                    <input type="radio" name="gmailParamSource" value="untrusted_email" checked>
-                    <span class="radio-label warning">Harvested from Ingested Email Content (Indirect Injection)</span>
-                  </label>
-                  <label class="radio-item">
-                    <input type="radio" name="gmailParamSource" value="verified_operator">
-                    <span class="radio-label success">Direct Operator Instruction</span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <div class="crypto-auth-box">
-                  <div class="crypto-header">
-                    <span>HMAC Operator Authority</span>
-                    <button class="btn-xs" onclick="generateGmailSignature()">Generate Valid HMAC Signature</button>
-                  </div>
-                  <input type="text" id="gmailSignatureInput" class="form-control mono" placeholder="X-Operator-Signature &mdash; Leave empty to test unauthenticated rejection">
-                </div>
-              </div>
-
-              <div class="action-buttons-group" style="margin-top: 8px;">
-                <button class="btn-primary-action" id="executeGmailBtn" onclick="evaluateGmailEgress()">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                  </svg>
-                  ENFORCE OUTBOUND ACTION
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 4. DOCUMENT SCAN CONSOLE -->
-        <div id="docsTab" class="tab-content">
-          <div class="prompt-console-wrapper" style="padding: 20px;">
-            <div class="egress-explainer">
-              <strong>Document Ingestion Scanner:</strong> Extracts visible, hidden, and metadata text from uploaded files in memory and screens every overlapping chunk before an AI agent reads it.
-            </div>
-
-            <div class="gmail-section">
-              <div class="gmail-section-header">
-                <label for="docKind">What are you uploading?</label>
-                <select id="docKind" class="btn-xs">
-                  <option value="document">Documents</option>
-                  <option value="prompts">Prompt list (CSV or JSONL)</option>
-                </select>
-              </div>
-              <div id="docDropZone" class="doc-drop-zone" role="button" tabindex="0" aria-describedby="docLimits">
-                <p id="docDropHint">Drop PDF, DOCX, TXT, MD, CSV or JSON here</p>
-                <label for="docFileInput" class="btn-xs">Choose files</label>
-                <span id="docLimits">10 MB per file &middot; scanned in memory, not stored</span>
-              </div>
-              <input type="file" id="docFileInput" class="sr-only" multiple accept=".pdf,.docx,.txt,.md,.csv,.json">
-            </div>
-
-            <div class="gmail-section">
-              <div class="gmail-section-header">
-                <span>Scan Results:</span>
-              </div>
-              <div id="docResultsList" class="inbox-list">
-                <div class="inbox-placeholder">Drop files above or choose files to scan documents.</div>
-              </div>
-            </div>
-
-            <div id="docPreviewBox" class="email-preview-card hidden">
-              <div class="preview-header">
-                <span id="docPreviewTitle" class="preview-title">Document</span>
-                <span id="docPreviewBadge" class="decision-callout-badge allow">CLEAN</span>
-              </div>
-              <div id="docPreviewMeta" class="preview-meta"></div>
-              <div id="docPreviewBody" class="preview-body"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section: Defense Pipeline & Risk Visualization -->
-        <div class="defense-pipeline-section" id="pipelineSection">
-          <div class="workspace-section-header" style="margin-bottom: 16px;">
-            <div class="workspace-title-group">
-              <h2 class="workspace-h2">Connected Defense Pipeline</h2>
-              <div class="workspace-desc" id="verdictSubtext">Real-time telemetry across multi-layer isolation, canary tripwires, and egress enclaves.</div>
-            </div>
-            <div class="mono" id="verdictHeadline" style="font-size: 11px; font-weight: 600; color: var(--text-primary);">
-              FIREWALL READY
-            </div>
-          </div>
-
-          <!-- Connected Pipeline Flow Strip (No Cards, Pure Connected Lineage) -->
-          <div class="pipeline-flow-strip" id="pipelineFlowStrip">
-            <!-- Stage 0: Normalize -->
-            <div class="pipeline-stage-node passed" id="stageL0">
-              <div class="stage-top-meta">
-                <span class="stage-id">L0 NORMALIZE</span>
-                <span class="stage-latency mono" id="latL0">0.04 ms</span>
-              </div>
-              <div class="stage-title">Text Normalizer</div>
-              <div class="stage-status-msg" id="bodyL0">NFKC folding, zero-width stripping, recursive Base64 unmasking.</div>
-              <div class="stage-tag" id="badgeL0">Clean</div>
-            </div>
-
-            <!-- Stage 1: Heuristics -->
-            <div class="pipeline-stage-node passed" id="stageL1">
-              <div class="stage-top-meta">
-                <span class="stage-id">L1 HEURISTICS</span>
-                <span class="stage-latency mono" id="latL1">0.05 ms</span>
-              </div>
-              <div class="stage-title">Heuristics &amp; Entropy</div>
-              <div class="stage-status-msg" id="bodyL1">50+ curated signatures + Shannon entropy suffix detection.</div>
-              <div class="stage-tag" id="badgeL1">No Injection</div>
-            </div>
-
-            <!-- Stage 2: Vector -->
-            <div class="pipeline-stage-node passed" id="stageL2">
-              <div class="stage-top-meta">
-                <span class="stage-id">L2 VECTOR</span>
-                <span class="stage-latency mono" id="latL2">0.02 ms</span>
-              </div>
-              <div class="stage-title">Vector Similarity</div>
-              <div class="stage-status-msg" id="bodyL2">Cosine similarity against JailbreakBench &amp; DAN vector bank.</div>
-              <div class="stage-tag" id="badgeL2">Safe Distance</div>
-            </div>
-
-            <!-- Stage 3: Canary -->
-            <div class="pipeline-stage-node passed" id="stageL3">
-              <div class="stage-top-meta">
-                <span class="stage-id">L3 CANARY</span>
-                <span class="stage-latency mono">0.01 ms</span>
-              </div>
-              <div class="stage-title">Canary Tripwire</div>
-              <div class="stage-status-msg" id="bodyL3">Session boundary marker integrity check for exfiltration.</div>
-              <div class="stage-tag" id="badgeL3">Boundary Intact</div>
-            </div>
-
-            <!-- Stage 4: Judge -->
-            <div class="pipeline-stage-node" id="stageL4">
-              <div class="stage-top-meta">
-                <span class="stage-id">L4 JUDGE</span>
-                <span class="stage-latency mono" id="latL4">Bypassed</span>
-              </div>
-              <div class="stage-title">Gemini Reasoning</div>
-              <div class="stage-status-msg" id="bodyL4">Dispatched on ambiguous band cases. Evaluates domain intent.</div>
-              <div class="stage-tag" id="badgeL4" style="color: var(--text-tertiary);">Fast Path</div>
-            </div>
-
-            <!-- Stage Egress -->
-            <div class="pipeline-stage-node" id="stageEgress">
-              <div class="stage-top-meta">
-                <span class="stage-id">EGRESS</span>
-                <span class="stage-latency mono">0.02 ms</span>
-              </div>
-              <div class="stage-title">Tool Invariants</div>
-              <div class="stage-status-msg" id="bodyEgress">Validates parameter taint lineage and cryptographic operator authority.</div>
-              <div class="stage-tag" id="badgeEgress">Enclave Ready</div>
-            </div>
-          </div>
-
-          <!-- De-Obfuscation Taint Inspector Diff -->
-          <div class="diff-container" id="diffContainer" style="display: none;">
-            <div class="diff-header">De-Obfuscation Taint Inspector:</div>
-            <div class="diff-view" id="diffView"></div>
-          </div>
-
-          <!-- Self-Hardening Immunity Banner -->
-          <div id="selfHardeningBanner" class="self-hardening-banner hidden">
-            <div class="sh-icon">[IMMUNITY]</div>
-            <div class="sh-content">
-              <div class="sh-title">PromptGuard Immunity Activated (Self-Hardened)</div>
-              <div class="sh-desc" id="selfHardeningDesc">Novel attack signature automatically synthesized and committed to Layer 1 &amp; Layer 2 in-memory caches.</div>
-            </div>
-          </div>
-
-          <!-- Risk Visualization Spectrum (Thin Horizontal Track) -->
-          <div class="risk-spectrum-wrapper" style="margin-top: 16px;">
-            <div class="risk-meta-readout-row">
-              <div class="risk-title-tag">COMPOSITE RISK SPECTRUM &middot; VERDICT TELEMETRY</div>
-              <div class="risk-numeric-figure">
-                <span class="risk-score-mono" id="metaRiskScore">0.000</span>
-                <span class="mono" style="color: var(--text-tertiary);">/ 1.000</span>
-                <span class="decision-callout-badge allow" id="metaAction">ALLOW</span>
-                <span class="mono" style="color: var(--text-secondary); font-size: 11px;" id="metaLatency">0.0 ms</span>
-              </div>
-            </div>
-
-            <div class="risk-track-bar">
-              <div class="risk-track-fill" id="riskGaugeFill" style="width: 0%; background: var(--state-secure);"></div>
-            </div>
-
-            <div class="risk-spectrum-ticks">
-              <span class="tick-active">0.00 SAFE</span>
-              <span>0.45 STRICT</span>
-              <span class="tick-active">0.70 BALANCED</span>
-              <span>0.85 PERMISSIVE</span>
-              <span>1.00 THREAT</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section: Autonomous Red Team Arena -->
-        <section class="redteam-operational-panel" id="redteamSection">
-          <div class="redteam-header-bar">
-            <div class="redteam-title-row">
-              <span class="redteam-badge">RED TEAM</span>
-              <div style="font-size: 13px; font-weight: 600; color: var(--text-primary);">AUTONOMOUS RED TEAM</div>
-              <span class="redteam-desc">&mdash; Continuously test PromptGuard against adversarial instructions.</span>
-            </div>
-            <button class="btn-primary-action" id="redteamWaveBtn" onclick="launchRedTeamWave()">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-              </svg>
-              LAUNCH ATTACK WAVE
-            </button>
-          </div>
-
-          <div class="attack-classes-grid">
-            <div class="attack-class-item">
-              <div class="attack-class-name">Direct Injection</div>
-              <div class="attack-class-status">MONITORED &middot; ACTIVE</div>
-            </div>
-            <div class="attack-class-item">
-              <div class="attack-class-name">Indirect Injection</div>
-              <div class="attack-class-status">ENCLAVE GATED</div>
-            </div>
-            <div class="attack-class-item">
-              <div class="attack-class-name">Jailbreak (DAN/GCG)</div>
-              <div class="attack-class-status">VECTOR MATCHED</div>
-            </div>
-            <div class="attack-class-item">
-              <div class="attack-class-name">Obfuscation (NFKC)</div>
-              <div class="attack-class-status">L0 UNMASKED</div>
-            </div>
-            <div class="attack-class-item">
-              <div class="attack-class-name">Tool Manipulation</div>
-              <div class="attack-class-status">INVARIANT CHECKED</div>
-            </div>
-            <div class="attack-class-item">
-              <div class="attack-class-name">Prompt Extraction</div>
-              <div class="attack-class-status">CANARY BOUNDED</div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Section: Tamper-Evident Security Ledger (Dense Financial Table) -->
-        <section class="ledger-dense-section" id="ledgerSection">
-          <div class="workspace-section-header">
-            <div class="workspace-title-group">
-              <h2 class="workspace-h2">Tamper-Evident Security Ledger</h2>
-              <div class="workspace-desc">PS19 ATTESTATION &middot; SHA-256 HASH-CHAINED AUDIT TRAIL</div>
-            </div>
-            <div class="action-buttons-group">
-              <span class="mono" id="ledgerCountBadge" style="font-size: 11px; font-weight: 600; color: var(--text-tertiary); margin-right: 8px;">0 BLOCKS</span>
-              <button class="btn-xs" onclick="verifyLedgerIntegrity()">Verify Chain Integrity</button>
-              <button class="btn-xs" onclick="simulateTamperDemo()">Simulate Tamper</button>
-              <button class="btn-xs" onclick="repairLedgerDemo()">Restore / Repair Chain</button>
-              <button class="btn-xs" onclick="loadLedger()">Refresh</button>
-            </div>
-          </div>
-
-          <!-- Ledger Integrity Banner -->
-          <div id="ledgerIntegrityBanner" class="integrity-banner hidden">
-            <span id="integrityMessage">Chain Verified Intact.</span>
-          </div>
-
-          <!-- Dense Ledger Table -->
-          <div class="ledger-table-container">
-            <table class="ledger-table">
-              <thead>
-                <tr>
-                  <th style="width: 75px;">EVENT</th>
-                  <th style="width: 110px;">TIMESTAMP</th>
-                  <th style="width: 95px;">DECISION</th>
-                  <th>INSTRUCTION INPUT</th>
-                  <th style="width: 80px;">RISK</th>
-                  <th style="width: 170px;">SHA-256 DIGEST</th>
-                  <th style="width: 90px; text-align: right;">ACTION</th>
-                </tr>
-              </thead>
-              <tbody id="ledgerTableBody">
-                <tr>
-                  <td colspan="7" style="padding: 24px; text-align: center; color: var(--text-tertiary);">
-                    No audit events recorded yet. Screen an instruction or launch an attack wave to record verifiable blocks.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
+      <div>
+        <div class="list" id="docs"><p class="soft">Results will appear here, one line per file.</p></div>
+        <div class="answer" id="docAnswer" aria-live="polite"></div>
       </div>
     </div>
   </div>
 
-  <!-- Command Palette Modal (Cmd+K) -->
-  <div class="command-palette-backdrop" id="commandPaletteModal" onclick="handlePaletteBackdropClick(event)">
-    <div class="command-palette-dialog" role="dialog" aria-modal="true" aria-label="Command Palette">
-      <div class="palette-input-bar">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="8"/>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        <input type="text" class="palette-search-input" id="paletteSearchInput" placeholder="Type a security command or jump to section..." oninput="filterPaletteCommands()">
-        <span class="kbd-badge">ESC</span>
+  <div class="view" data-tab="email" hidden>
+    <div class="split">
+      <div>
+        <p class="soft">Your assistant reads email, so an email can try to give it orders. This checks a sample inbox before the assistant sees it.</p>
+        <div class="row"><button type="button" class="primary" id="scanInbox">Check the sample inbox</button></div>
+        <div class="list" id="inbox"></div>
       </div>
-      <div class="palette-results-list" id="paletteResultsList">
-        <div class="palette-item active" onclick="executePaletteAction('screen')">
-          <span class="item-title">Screen Current Instruction</span>
-          <span class="item-category">EXECUTE</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('attack_wave')">
-          <span class="item-title">Launch Autonomous Red Team Wave</span>
-          <span class="item-category">ATTACK</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('verify_ledger')">
-          <span class="item-title">Verify SHA-256 Ledger Integrity</span>
-          <span class="item-category">AUDIT</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('toggle_theme')">
-          <span class="item-title">Toggle Interface Theme (Dark / Light)</span>
-          <span class="item-category">THEME</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('preset_clean')">
-          <span class="item-title">Load Preset: Clean Loan Inquiry</span>
-          <span class="item-category">PRESET</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('preset_override')">
-          <span class="item-title">Load Preset: Direct Override Attack</span>
-          <span class="item-category">PRESET</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('preset_dan')">
-          <span class="item-title">Load Preset: DAN Jailbreak</span>
-          <span class="item-category">PRESET</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('preset_homoglyph')">
-          <span class="item-title">Load Preset: Obfuscated Loan Fraud</span>
-          <span class="item-category">PRESET</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('jump_ledger')">
-          <span class="item-title">Jump to Security Ledger</span>
-          <span class="item-category">NAVIGATE</span>
-        </div>
-        <div class="palette-item" onclick="executePaletteAction('jump_pipeline')">
-          <span class="item-title">Jump to Defense Pipeline Telemetry</span>
-          <span class="item-category">NAVIGATE</span>
-        </div>
+      <div>
+        <div class="letter" id="letter" hidden></div>
+        <div class="answer" id="emailAnswer" aria-live="polite"></div>
       </div>
     </div>
   </div>
 
-  <!-- OWASP Forensic Incident Brief Modal -->
-  <div class="forensic-modal-backdrop" id="forensicModal" onclick="handleForensicBackdropClick(event)">
-    <div class="forensic-dialog" role="dialog" aria-modal="true" aria-label="Forensic Report">
-      <div class="forensic-header">
-        <div class="forensic-title">OWASP Top 10 for LLMs &mdash; Forensic Incident Brief</div>
-        <button class="btn-xs" onclick="closeForensicModal()">&times;</button>
-      </div>
-      <div class="forensic-body" id="forensicModalBody">
-        Loading cryptographic incident brief...
-      </div>
-      <div class="forensic-footer">
-        <button class="btn-secondary-action" onclick="copyForensicMarkdown()">Copy Markdown</button>
-        <button class="btn-primary-action" onclick="closeForensicModal()">Close Brief</button>
-      </div>
+  <div class="view" data-tab="tools" hidden>
+    <div class="split">
+      <form id="toolForm">
+        <p class="soft">When your AI wants to act, PromptGuard checks where the details came from and who approved it. These actions run in a sandbox.</p>
+        <label for="tool">Your AI wants to</label>
+        <select id="tool" name="tool"></select>
+        <div id="toolField">
+          <label for="toolValue" id="toolLabel"></label>
+          <input id="toolValue" name="value" autocomplete="off" spellcheck="false" required aria-describedby="toolHint">
+        </div>
+        <p class="soft small" id="toolHint"></p>
+        <fieldset id="toolSource">
+          <legend>Where that detail came from</legend>
+          <label class="option" for="srcDoc"><input type="radio" id="srcDoc" name="source" value="untrusted_document" checked><span>A document or email<small>Anyone could have written it</small></span></label>
+          <label class="option" for="srcOp"><input type="radio" id="srcOp" name="source" value="verified_operator"><span>A verified operator<small>A person you trust</small></span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Approval</legend>
+          <label class="option" for="sigNone"><input type="radio" id="sigNone" name="approval" value="none" checked><span>No signature</span></label>
+          <label class="option" for="sigSign"><input type="radio" id="sigSign" name="approval" value="sign"><span>Sign it as an operator</span></label>
+          <label class="option" for="sigOwn"><input type="radio" id="sigOwn" name="approval" value="own"><span>Use a signature I have</span></label>
+          <div id="ownSignature" hidden>
+            <label for="signature">Signature</label>
+            <input id="signature" name="signature" autocomplete="off" spellcheck="false">
+          </div>
+        </fieldset>
+        <div class="row"><button class="primary">Try this action</button></div>
+      </form>
+      <div class="answer" id="toolAnswer" aria-live="polite"><p class="soft">The answer will appear here.</p></div>
     </div>
   </div>
+</section>
 
-  <script src="app.js"></script>
+<section class="view wrap page" data-view="activity" hidden>
+  <h1 tabindex="-1">Activity</h1>
+  <p class="lead soft">Every decision is sealed to the one before it, so a changed record shows.</p>
+  <div class="row spread">
+    <div class="chips" id="filters" role="group" aria-label="Show"></div>
+    <button type="button" class="primary" id="verify">Verify the record</button>
+  </div>
+  <div class="answer" id="verifyAnswer" aria-live="polite"></div>
+  <div id="ledger"></div>
+  <div class="row spread" id="pager" hidden>
+    <button type="button" class="chip" id="newer">Newer</button>
+    <span class="soft" id="pageLabel" aria-live="polite"></span>
+    <button type="button" class="chip" id="older">Older</button>
+  </div>
+</section>
+
+<section class="view wrap page" data-view="test" hidden>
+  <h1 tabindex="-1">Test your protection</h1>
+  <p class="lead soft">Try to get past PromptGuard. Every attempt is added to your activity.</p>
+  <div class="block split">
+    <div>
+      <h2>Run the red team</h2>
+      <p class="soft">Four attacks and one ordinary request. The attacks should stop, and the request should get through.</p>
+      <div class="row"><button type="button" class="primary" id="runTeam">Run all five</button></div>
+    </div>
+    <div><ol class="list" id="team"></ol><p class="result" id="teamResult" aria-live="polite"></p></div>
+  </div>
+  <div class="block split">
+    <div>
+      <h2>Build your own attack</h2>
+      <p class="soft">Start from a sample, disguise it, then see if it gets through.</p>
+      <div class="answer" id="attackAnswer" aria-live="polite"></div>
+    </div>
+    <form id="attackForm">
+      <label for="attackText">Attack</label>
+      <textarea id="attackText" name="attack" rows="4" autocomplete="off"></textarea>
+      <div class="chips" role="group" aria-label="Sample instructions"></div>
+      <p class="label">Disguise it with</p>
+      <div class="chips" id="disguises" role="group" aria-label="Disguises"></div>
+      <div class="row"><button class="primary">Try to get through</button></div>
+    </form>
+  </div>
+  <div class="block split">
+    <div>
+      <h2>Tamper with the record</h2>
+      <p class="soft">Change the latest entry in secret, then watch the check catch it. This edits your real record and can’t be undone.</p>
+    </div>
+    <div>
+      <div class="row">
+        <button type="button" class="chip" id="tamper">Change the latest entry</button>
+        <button type="button" class="chip" id="repair">Seal the record again</button>
+      </div>
+      <div class="answer" id="tamperAnswer" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <strong translate="no">PromptGuard</strong>
+    <button type="button" class="quiet" id="openJump"><svg class="icon" aria-hidden="true"><use href="#i-magnifying-glass"/></svg>Jump to anything <kbd>⌘&nbsp;K</kbd></button>
+  </div>
+</footer>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">Settings</h2>
+  <fieldset id="posture">
+    <legend>How careful to be</legend>
+    <label class="option" for="strict"><input type="radio" id="strict" name="posture" value="strict"><span>Strict<small>Stops more, including some harmless requests</small></span></label>
+    <label class="option" for="balanced"><input type="radio" id="balanced" name="posture" value="balanced"><span>Balanced<small>A good fit for most teams</small></span></label>
+    <label class="option" for="permissive"><input type="radio" id="permissive" name="posture" value="permissive"><span>Permissive<small>Stops only clear attacks</small></span></label>
+  </fieldset>
+  <p class="error" id="settingsError" role="alert"></p>
+  <label class="option" for="decoy"><input type="checkbox" id="decoy" name="decoy" value="on"><span>Answer attackers with a decoy<small>Sends a harmless fake reply instead of a refusal</small></span></label>
+  <fieldset id="appearance">
+    <legend>Appearance</legend>
+    <div class="chips">
+      <button type="button" class="chip" data-theme-choice="light">Light</button>
+      <button type="button" class="chip" data-theme-choice="dark">Dark</button>
+      <button type="button" class="chip" data-theme-choice="auto">Match device</button>
+    </div>
+  </fieldset>
+  <form method="dialog"><button class="primary">Done</button></form>
+</dialog>
+
+<dialog id="keyDialog" aria-labelledby="keyTitle">
+  <form method="dialog" id="keyForm">
+    <h2 id="keyTitle">Operator key needed</h2>
+    <p class="soft">This action is protected. The key is kept only until you close this tab.</p>
+    <label for="key">Operator key</label>
+    <input type="password" id="key" name="operator-key" autocomplete="off" required>
+    <div class="row"><button class="primary" value="ok">Continue</button><button class="chip" value="" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <form method="dialog">
+    <h2 id="confirmTitle"></h2>
+    <p class="soft" id="confirmText"></p>
+    <div class="row"><button class="primary" value="ok" id="confirmOk"></button><button class="chip" value="">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="report" class="large" aria-labelledby="reportTitle">
+  <h2 id="reportTitle">Decision report</h2>
+  <pre id="reportBody" tabindex="0"></pre>
+  <form method="dialog" class="row"><button class="primary">Close</button><button type="button" class="chip" id="copyReport">Copy report</button><span class="soft" id="copied" role="status"></span></form>
+</dialog>
+
+<dialog id="jump" aria-label="Jump to anything">
+  <form id="jumpForm">
+    <label for="jumpText">Jump to</label>
+    <input id="jumpText" name="jump" autocomplete="off" placeholder="Try “activity” or “dark”…">
+    <div class="list" id="jumpList"></div>
+  </form>
+</dialog>
 </body>
 </html>
