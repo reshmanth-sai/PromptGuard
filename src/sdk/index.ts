@@ -20,8 +20,13 @@
 import { decisionScorer } from '../scorer.js';
 import { toolInvariantEnclave, ToolInvocation, ToolSource } from '../enclave/tool-invariant.js';
 import { signOperatorAction, verifyOperatorAction } from '../enclave/sign.js';
-import { auditLedger } from '../ledger/chain.js';
+import { auditLedger, type LedgerEntry } from '../ledger/chain.js';
 import { generateForensicReport } from '../ledger/forensic-report.js';
+import {
+  type DocumentScanResult,
+  recordDocumentInLedger,
+  scanDocument,
+} from '../documents/scan.js';
 
 export interface ScreenOptions {
   sessionCanary?: string;
@@ -68,6 +73,18 @@ export class PromptGuardClient {
       blockHash: ledgerEntry.hash,
       trace: report.pipelineTrace
     };
+  }
+
+  /**
+   * Scan a document buffer (PDF, DOCX, or UTF-8 text) for prompt injection and hidden content
+   */
+  public async scanDocument(
+    bytes: Buffer,
+    filename: string,
+  ): Promise<DocumentScanResult & { ledgerEntry: LedgerEntry }> {
+    const result = await scanDocument(bytes, filename);
+    const ledgerEntry = recordDocumentInLedger(result);
+    return { ...result, ledgerEntry };
   }
 
   /**
