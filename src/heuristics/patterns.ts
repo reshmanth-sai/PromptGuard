@@ -2,7 +2,7 @@
  * Curated Injection Pattern Bank
  * Covers instruction overrides, role-play/jailbreak framing, delimiter injection,
  * system prompt exfiltration, and ARGUS loan-decision domain specific attacks.
- * Supports dynamic addition of new signatures (Self-Hardening).
+ * Phrases the judge names become rules only after a person approves them.
  */
 
 export interface PatternRule {
@@ -170,16 +170,51 @@ export const BASE_PATTERNS: PatternRule[] = [
   }
 ];
 
-// Active pattern repository that supports runtime self-hardening
+/** A phrase from a blocked message that could become a rule once a person approves it. */
+export interface RuleSuggestion {
+  id: string;
+  phrase: string;
+  attackType: string;
+  suggestedAt: string;
+}
+
+const MAX_SUGGESTIONS = 100;
+
+// Base rules plus the ones a person approved while the server runs
 class PatternRepository {
   private patterns: PatternRule[] = [...BASE_PATTERNS];
   private nextDynamicId = 1;
+  private suggestions: RuleSuggestion[] = [];
+  private nextSuggestionId = 1;
 
   public getPatterns(baseOnly = false): PatternRule[] {
     return baseOnly ? this.patterns.filter(p => p.category !== 'SELF_HARDENED_DYNAMIC') : this.patterns;
   }
 
-  public addDynamicPattern(patternStr: string, description: string): PatternRule {
+  /** Queues a phrase for review. It blocks nothing until approved. */
+  public suggest(phrase: string, attackType: string): RuleSuggestion {
+    const known = this.suggestions.find(s => s.phrase.toLowerCase() === phrase.toLowerCase());
+    if (known) return known;
+    const suggestion = { id: `SUGGESTION-${this.nextSuggestionId++}`, phrase, attackType, suggestedAt: new Date().toISOString() };
+    this.suggestions.push(suggestion);
+    if (this.suggestions.length > MAX_SUGGESTIONS) this.suggestions.shift();
+    return suggestion;
+  }
+
+  public getSuggestions(): RuleSuggestion[] {
+    return this.suggestions;
+  }
+
+  /** Approves a suggestion, making it a rule, or rejects it. Returns undefined when it is not waiting. */
+  public resolveSuggestion(id: string, approve: boolean): RuleSuggestion | undefined {
+    const suggestion = this.suggestions.find(s => s.id === id);
+    if (!suggestion) return undefined;
+    this.suggestions = this.suggestions.filter(s => s !== suggestion);
+    if (approve) this.addDynamicPattern(suggestion.phrase, `Approved from a blocked message (${suggestion.attackType})`);
+    return suggestion;
+  }
+
+  private addDynamicPattern(patternStr: string, description: string): PatternRule {
     // Escape special regex characters except when provided intentionally
     const sanitized = patternStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const newRule: PatternRule = {
@@ -196,6 +231,7 @@ class PatternRepository {
 
   public reset(): void {
     this.patterns = [...BASE_PATTERNS];
+    this.suggestions = [];
   }
 }
 

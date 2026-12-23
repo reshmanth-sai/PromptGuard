@@ -32,7 +32,7 @@ const TRICKS = {
   SYSTEM_PROMPT_EXFIL: 'asking the AI to reveal its private setup',
   DELIMITER_INJECTION: 'imitating the system’s own messages',
   HYPOTHETICAL_EVASION: 'hiding a real request inside a made-up story',
-  SELF_HARDENED_DYNAMIC: 'a trick PromptGuard learned from an earlier attack',
+  SELF_HARDENED_DYNAMIC: 'a phrase your team approved as a rule',
 };
 
 const HIDDEN = {
@@ -100,7 +100,7 @@ export function explainReport(report, decoy) {
     ok, stop, marks, reasons, summary,
     title: ok ? (basic ? 'No known attack found' : 'Safe to continue') : report.decision === 'HONEY_POT_DECOY' ? 'Stopped and answered with a decoy' : 'Stopped before it reached your AI',
     decoded: l0.decodedPayloads.map((p) => p.decoded),
-    learned: report.selfHardening?.patternAdded,
+    suggested: report.suggestedRule?.phrase,
     decoy: decoy?.decoyMessage,
     engine: `Risk score ${report.compositeScore.toFixed(3)} of 1. Checked in ${report.totalLatencyMs.toFixed(1)} ms. ${report.reasoning}`,
   };

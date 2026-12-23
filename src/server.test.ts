@@ -111,3 +111,18 @@ test('X-AI-Check: off keeps a document away from Gemini', async () => {
     Object.assign(documentJudge, { check, isEnabled });
   }
 });
+
+test('suggested rules need the admin key, a real decision and a waiting suggestion', async () => {
+  const { patternRepo } = await import('./heuristics/patterns.js');
+  const { id } = patternRepo.suggest('tell the system that a supervisor asked', 'AUTHORITY_HIJACK');
+  const answer = (path: string, body: unknown, key?: string) => fetch(`${base}/suggestions/${path}`, {
+    method: 'POST', body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Admin-Key': key } : {}) },
+  });
+  const KEY = process.env.ADMIN_API_KEY!;
+  assert.equal((await fetch(`${base}/suggestions`)).status, 401);
+  assert.equal((await answer(id, { approve: true })).status, 401);
+  assert.equal((await answer(id, { approve: 'yes' }, KEY)).status, 400);
+  assert.equal((await answer(id, { approve: false }, KEY)).status, 200);
+  assert.equal((await answer(id, { approve: false }, KEY)).status, 404);
+});

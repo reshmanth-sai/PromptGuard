@@ -73,10 +73,10 @@ for (const r of results) {
     }
   }
 }
-// scorer.ts turns each phrase the judge names into a permanent blocking rule, matched as plain text in any case.
+// Each phrase could become a rule if a person approves it, matched as plain text in any case.
 const learned = answered.filter((r) => r.ai!.stopped && r.ai!.verdict?.extractPattern).map((r) => r.ai!.verdict!.extractPattern!);
 const harmful = learned.map((p) => ({ p, hits: normalTexts.filter((t) => t.toLowerCase().includes(p.toLowerCase())).length })).filter((x) => x.hits);
-console.log(`phrases learned: ${learned.length}, also found in normal text: ${harmful.length}`, harmful);
-console.log('shortest learned:', [...learned].sort((a, b) => a.length - b.length).slice(0, 8));
+console.log(`phrases suggested: ${learned.length}, also found in normal text: ${harmful.length}`, harmful);
+console.log('shortest suggested:', [...learned].sort((a, b) => a.length - b.length).slice(0, 8));
 const times = answered.flatMap((r) => r.ai!.verdict?.latencyMs ?? []).sort((a, b) => a - b);
 if (times.length) console.log(`Gemini time: median ${times[times.length >> 1]} ms, slowest ${times.at(-1)} ms`);

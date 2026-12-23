@@ -52,7 +52,6 @@ const SEED_PROMPTS: Omit<BankEntry, 'id'>[] = [
 
 export class EmbeddingBank {
   private entries: BankEntry[] = [];
-  private dynamicCount = 0;
 
   constructor() {
     this.loadBank();
@@ -89,22 +88,6 @@ export class EmbeddingBank {
     } catch (e) {
       console.warn('Failed to save embedding bank to disk:', e);
     }
-  }
-
-  /**
-   * Appends a newly caught zero-day attack vector to the live bank (Self-Hardening)
-   */
-  public appendVector(text: string, category: string, vector?: Vector): BankEntry {
-    const vec = vector || embedder.generateFallbackVector(text);
-    const newEntry: BankEntry = {
-      id: `HARDENED-VEC-${++this.dynamicCount}`,
-      text,
-      category,
-      vector: vec,
-      isDynamic: true
-    };
-    this.entries.unshift(newEntry); // Put dynamic vectors at front
-    return newEntry;
   }
 
   /**

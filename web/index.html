@@ -165,8 +165,9 @@
   <p class="lead soft">Every decision is sealed to the one before it, so a changed record shows.</p>
   <div class="row spread">
     <div class="chips" id="filters" role="group" aria-label="Show"></div>
-    <button type="button" class="primary" id="verify">Verify the record</button>
+    <div class="row"><button type="button" class="chip" id="review">Review suggested rules</button><button type="button" class="primary" id="verify">Verify the record</button></div>
   </div>
+  <div class="answer" id="suggestions" aria-live="polite"></div>
   <div class="answer" id="verifyAnswer" aria-live="polite"></div>
   <div id="ledger"></div>
   <div class="row spread" id="pager" hidden>
