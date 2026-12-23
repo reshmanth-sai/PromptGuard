@@ -319,6 +319,18 @@ Open **`http://localhost:3000`** in your browser to access the security console.
 - `ALLOW_DEMO_ENDPOINTS`: The "tamper" and "repair" demo for the audit log. Off when `NODE_ENV=production` unless set to `true`; on otherwise unless set to `false`.
 - `OPERATOR_SECRET`: Signs operator approvals. Required when `NODE_ENV=production`.
 
+#### Run in production (Docker)
+```bash
+cp .env.example .env          # then fill in the keys
+docker compose up -d --build --wait
+curl localhost:3000/health    # {"status":"ok"}
+```
+- **HTTPS:** the server speaks plain HTTP and only accepts connections from its own machine. Put a reverse proxy with HTTPS in front, and set `TRUST_PROXY=1`.
+- **Audit log:** kept in the `audit-log` volume, so it survives updates. Back it up. `docker compose down -v` deletes it.
+- **Memory:** allow about 1 GB. Run one copy only, because each copy would keep its own audit log.
+- **Gemini:** the free plan allows few requests a day (500 when measured). After that, messages get basic protection, so use a paid plan.
+- **`GET /health`** needs no key. It answers 503 when the audit log cannot be saved.
+
 ### 2. Run Defense Benchmark Suite
 ```bash
 npm run eval

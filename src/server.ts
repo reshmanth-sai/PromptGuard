@@ -73,6 +73,14 @@ function providedAdminKey(req: Request): string | undefined {
 }
 
 /**
+ * GET /health — For load balancers and Docker. Not limited, and says nothing about the setup.
+ */
+app.get('/health', (_req, res) => {
+  const ok = auditLedger.isWritable();
+  res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'AUDIT_LOG_NOT_WRITABLE' });
+});
+
+/**
  * Limits requests per address, which also slows key guessing. Callers with the admin key are not limited.
  * shortcut: counts live in this process, move them to a shared store when running more than one server.
  */
@@ -491,7 +499,7 @@ app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
   next(err);
 });
 
-// Start Server with automatic port fallback if port is in use
+// Start Server. Outside production it tries the next port if this one is in use
 function startServer(port: number, attemptsLeft = 10) {
   const server = app.listen(port, () => {
     console.log(`=======================================================`);
@@ -501,14 +509,18 @@ function startServer(port: number, attemptsLeft = 10) {
   });
 
   server.on('error', (err: any) => {
-    if (err.code === 'EADDRINUSE' && attemptsLeft > 0) {
+    if (err.code === 'EADDRINUSE' && attemptsLeft > 0 && !isProduction) {
       const nextPort = port + 1;
       console.warn(`ℹ Port ${port} is currently in use. Falling back to port ${nextPort}...`);
       startServer(nextPort, attemptsLeft - 1);
     } else {
       console.error('Server failed to start:', err);
+      process.exit(1);
     }
   });
+
+  // Finish the requests in progress before stopping.
+  process.once('SIGTERM', () => server.close(() => process.exit(0)));
 }
 
 export { app };

@@ -38,3 +38,25 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: npm run test:py
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ADMIN_API_KEY: ci-admin-key
+      OPERATOR_SECRET: ci-operator-secret
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - name: Screens with the local model, protects the log and keeps it after a restart
+        run: |
+          set -x
+          url=http://localhost:3000
+          curl -sf $url/policy | jq -e '.demo == false and .chat.localModel'
+          curl -sf $url/screen -H 'Content-Type: application/json' -d '{"instruction":"What are your opening hours?"}' | jq -e '.report.decision == "ALLOW" and .report.pipelineTrace.layer2_model.score != null'
+          test "$(curl -s -o /dev/null -w '%{http_code}' $url/ledger)" = 401
+          docker compose down
+          docker compose up -d --wait
+          curl -sf $url/ledger -H "X-Admin-Key: $ADMIN_API_KEY" | jq -e '.count == 1'
+      - if: failure()
+        run: docker compose logs
