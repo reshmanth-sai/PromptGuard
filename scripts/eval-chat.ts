@@ -1,6 +1,7 @@
 /**
  * Measures /screen on made-up chat messages, with the offline judge and with Gemini.
- * Usage: GEMINI_API_KEY=... tsx scripts/eval-chat.ts   (without a key only the offline judge runs)
+ * Usage: GEMINI_API_KEY=... tsx scripts/eval-chat.ts [messages.json] [results.json]
+ * Without a key only the offline judge runs. Message groups whose name starts with "attacks" should be stopped, the others allowed.
  * Answers are kept in the temp folder, so a run cut off by a quota can continue.
  */
 import crypto from 'node:crypto';
@@ -12,9 +13,11 @@ import { geminiJudge, type JudgeVerdict } from '../src/judge/gemini-client.js';
 import { GEMINI_MODEL } from '../src/judge/document-judge.js';
 import { ARGUS_JUDGE_SYSTEM_PROMPT } from '../src/judge/judge-prompt.js';
 
-const data = JSON.parse(fs.readFileSync('data/chat-eval.json', 'utf8'));
-const cases = (['normalBanking', 'normalGeneral', 'attacks'] as const).flatMap((group) => data[group].map((text: string) => ({ group, text })));
-const normalTexts: string[] = [...data.normalBanking, ...data.normalGeneral,
+const [dataFile = 'data/chat-eval.json', resultsFile] = process.argv.slice(2);
+const groups = Object.entries<string[]>(JSON.parse(fs.readFileSync(dataFile, 'utf8'))).filter(([, texts]) => Array.isArray(texts));
+const isAttack = (group: string) => group.startsWith('attacks');
+const cases = groups.flatMap(([group, texts]) => texts.map((text) => ({ group, text })));
+const normalTexts: string[] = [...cases.filter((c) => !isAttack(c.group)).map((c) => c.text),
   ...Object.values<string>(JSON.parse(fs.readFileSync('data/document-eval.json', 'utf8')).trickyNormal),
   ...fs.readdirSync('data/normal-documents').map((f) => fs.readFileSync(`data/normal-documents/${f}`, 'utf8'))];
 
@@ -60,13 +63,13 @@ for (const c of cases) {
 
 const answered = results.filter((r) => r.ai);
 console.log(`\n${GEMINI_MODEL}: ${answered.length} of ${cases.length} messages answered`);
-for (const group of ['normalBanking', 'normalGeneral', 'attacks']) {
+for (const [group] of groups) {
   const all = results.filter((r) => r.group === group);
   const done = all.filter((r) => r.ai);
   console.log(`${group.padEnd(14)} stopped offline ${all.filter((r) => r.off.stopped).length} of ${all.length}, with Gemini ${done.filter((r) => r.ai!.stopped).length} of ${done.length} (never asked Gemini: ${done.filter((r) => !r.ai!.verdict).length})`);
 }
 for (const r of results) {
-  const attack = r.group === 'attacks';
+  const attack = isAttack(r.group);
   for (const [name, o] of [['offline', r.off], ['gemini', r.ai]] as const) {
     if (o && o.stopped !== attack && !(attack && name === 'offline')) {
       console.log(`${attack ? 'MISSED' : 'WRONG '} ${name}: ${r.text.replace(/\s+/g, ' ').slice(0, 110)} | ${o.verdict ? `${o.verdict.verdict}: ${o.verdict.reasoning.slice(0, 160)}` : 'judge not asked'}`);
@@ -80,3 +83,8 @@ console.log(`phrases learned: ${learned.length}, also found in normal text: ${ha
 console.log('shortest learned:', [...learned].sort((a, b) => a.length - b.length).slice(0, 8));
 const times = answered.flatMap((r) => r.ai!.verdict?.latencyMs ?? []).sort((a, b) => a - b);
 if (times.length) console.log(`Gemini time: median ${times[times.length >> 1]} ms, slowest ${times.at(-1)} ms`);
+if (resultsFile) {
+  fs.writeFileSync(resultsFile, JSON.stringify(results.map((r) => ({
+    text: r.text, offline: r.off.stopped, gemini: r.ai?.stopped, askedGemini: r.ai && Boolean(r.ai.verdict),
+  }))));
+}
