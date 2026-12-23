@@ -447,7 +447,6 @@ app.get('/api/bank/security-telemetry', (req, res) => {
     activeFirewallPostures: {
       ingressNormalization: 'ACTIVE',
       heuristicFilter: 'ACTIVE',
-      vectorSimilarityBank: '31_VECTORS_LOADED',
       canaryBoundary: 'ENFORCED',
       egressTaintLineage: 'ENFORCED',
       hmacOperatorAuthority: 'ENFORCED'

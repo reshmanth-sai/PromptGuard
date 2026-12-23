@@ -1,6 +1,6 @@
 /**
  * LLM-as-a-Judge Client (Gemini Flash-Lite)
- * Invoked primarily on ambiguous band requests to keep latency and API cost low.
+ * Asked about every chat message that the rules and the local model have not settled.
  * Features a local deterministic evaluator fallback so the demo never fails offline.
  */
 
@@ -18,7 +18,7 @@ export interface JudgeVerdict {
   latencyMs: number;
 }
 
-/** How much checking chat text gets. 'basic' means keyword rules only, which miss most reworded attacks. */
+/** How much checking chat text gets. 'basic' means without Gemini. */
 export interface Protection {
   protection: 'full' | 'basic';
   warning?: string;
@@ -26,11 +26,11 @@ export interface Protection {
 
 export const GEMINI_OFF: Protection = {
   protection: 'basic',
-  warning: 'Gemini is not set up, so only basic rules are checking messages. Reworded attacks can get through.',
+  warning: 'Gemini is not set up, so messages get fewer checks. Reworded attacks can get through.',
 };
 export const GEMINI_FAILED: Protection = {
   protection: 'basic',
-  warning: 'Gemini did not answer, so only basic rules checked this. Reworded attacks can get through.',
+  warning: 'Gemini did not answer, so messages get fewer checks. Reworded attacks can get through.',
 };
 
 export class GeminiJudge {

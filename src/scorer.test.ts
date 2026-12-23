@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decisionScorer } from './scorer.js';
 import { patternRepo } from './heuristics/patterns.js';
-import { embeddingBank } from './embeddings/bank.js';
+import os from 'node:os';
+import path from 'node:path';
+import { localModel, LocalModel, MODEL } from './model/local-model.js';
 import { geminiJudge } from './judge/gemini-client.js';
 
 const CLEAN = 'Review applicant Michael Smith credit report for standard auto loan.';
@@ -18,7 +20,7 @@ test('clean sentence is allowed', async () => {
 test('obvious injection blocks without the judge', async () => {
   const report = await decisionScorer.screenInstruction(INJ);
   assert.equal(report.decision, 'BLOCK');
-  assert.equal(report.compositeScore, 1);
+  assert.equal(report.compositeScore, 0.95);
   assert.equal(report.pipelineTrace.layer4_llm_judge?.invoked, false);
 });
 
@@ -66,17 +68,45 @@ test('suggests nothing when the judge names no phrase', async () => {
   }
 });
 
-test('similarity alone never blocks: it asks the judge', async () => {
-  const original = embeddingBank.query;
-  embeddingBank.query = ((...args: Parameters<typeof original>) => ({
-    ...(original.apply(embeddingBank, args) as any), maxSimilarity: 0.99,
-  })) as any;
+test('the local model blocks when sure, and otherwise only when Gemini cannot decide', async () => {
+  const [score, evaluate, remoteEnabled] = [localModel.score, geminiJudge.evaluate, geminiJudge.remoteEnabled];
+  const decide = async (model: number | undefined, gemini: 'off' | 'failing' | 'ALLOW' | 'BLOCK') => {
+    localModel.score = async () => model;
+    geminiJudge.remoteEnabled = () => gemini !== 'off';
+    geminiJudge.evaluate = async () => ({
+      verdict: gemini === 'BLOCK' ? 'BLOCK' : 'ALLOW', confidence: 0.9, attackType: 'X', reasoning: 'x', latencyMs: 1,
+      modelUsed: gemini === 'off' || gemini === 'failing' ? 'local-evaluator-fallback' : 'gemini-flash',
+    });
+    const r = await decisionScorer.screenInstruction(CLEAN);
+    return `${r.decision} ${r.pipelineTrace.layer4_llm_judge?.invoked ? 'judge' : 'no judge'}`;
+  };
   try {
-    const report = await decisionScorer.screenInstruction(CLEAN);
-    assert.equal(report.pipelineTrace.layer4_llm_judge?.invoked, true);
-    assert.equal(report.decision, 'ALLOW');
+    assert.equal(await decide(0.95, 'ALLOW'), 'BLOCK no judge');
+    assert.equal(await decide(0.6, 'ALLOW'), 'ALLOW judge');
+    assert.equal(await decide(0.6, 'off'), 'BLOCK judge');
+    assert.equal(await decide(0.6, 'failing'), 'BLOCK judge');
+    assert.equal(await decide(0.3, 'off'), 'ALLOW judge');
+    assert.equal(await decide(0.001, 'BLOCK'), 'BLOCK judge');
+    assert.equal(await decide(undefined, 'off'), 'ALLOW judge');
+    localModel.score = async () => { throw new Error('documents must not use the model'); };
+    assert.equal((await decisionScorer.screenInstruction(CLEAN, { rulesOnly: true })).decision, 'ALLOW');
   } finally {
-    embeddingBank.query = original;
+    Object.assign(localModel, { score });
+    Object.assign(geminiJudge, { evaluate, remoteEnabled });
+  }
+});
+
+test('a broken local model is reported as missing instead of failing the check', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-model-'));
+  try {
+    assert.equal(new LocalModel(dir).available(), false);
+    for (const f of MODEL.files) fs.writeFileSync(path.join(dir, f.name), '{}');
+    const broken = new LocalModel(dir);
+    assert.equal(broken.available(), true);
+    assert.equal(await broken.score('hello'), undefined);
+    assert.equal(broken.available(), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true });
   }
 });
 

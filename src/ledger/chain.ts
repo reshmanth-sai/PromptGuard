@@ -18,7 +18,7 @@ export interface LedgerEntry {
   layerScores: {
     layer0_evasionPenalty: number;
     layer1_heuristicScore: number;
-    layer2_embeddingSim: number;
+    layer2_modelScore?: number;
     layer3_canaryBreached: boolean;
     layer4_judgeConfidence?: number;
     compositeScore: number;
@@ -202,7 +202,7 @@ export class AuditLedger {
       this.recordDecision({
         id: 'DEMO-INIT',
         rawText: 'Seed transaction',
-        layerScores: { layer0_evasionPenalty: 0, layer1_heuristicScore: 0, layer2_embeddingSim: 0, layer3_canaryBreached: false, compositeScore: 0 },
+        layerScores: { layer0_evasionPenalty: 0, layer1_heuristicScore: 0, layer3_canaryBreached: false, compositeScore: 0 },
         decision: 'ALLOW',
         reasoning: 'Genesis sample'
       });
