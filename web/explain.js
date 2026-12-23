@@ -174,10 +174,10 @@ export function explainTool(data) {
 }
 
 /** Documents a person should look at are stored as BLOCK, with the document verdict first in the reasoning. */
-export const outcome = (e) => (e.id?.startsWith('DOC-') && /^(QUARANTINE|NO_TEXT)/.test(e.reasoning) ? 'REVIEW' : e.decision);
+export const outcome = (e) => (e.id?.startsWith('SET-') ? 'CHANGE' : e.id?.startsWith('DOC-') && /^(QUARANTINE|NO_TEXT)/.test(e.reasoning) ? 'REVIEW' : e.decision);
 
 export function tally(entries) {
-  const count = { all: entries.length, ALLOW: 0, BLOCK: 0, REVIEW: 0, HONEY_POT_DECOY: 0 };
+  const count = { all: entries.length, ALLOW: 0, BLOCK: 0, REVIEW: 0, HONEY_POT_DECOY: 0, CHANGE: 0 };
   for (const e of entries) count[outcome(e)]++;
   return count;
 }

@@ -244,7 +244,20 @@
       <button type="button" class="chip" data-theme-choice="auto">Match device</button>
     </div>
   </fieldset>
+  <fieldset id="account" hidden>
+    <legend>Account</legend>
+    <p class="soft" id="accountText"></p>
+    <div class="row"><a class="chip" id="signIn" href="/auth/google">Sign in with Google</a><button type="button" class="chip" id="signOut">Sign out</button></div>
+  </fieldset>
   <form method="dialog"><button class="primary">Done</button></form>
+</dialog>
+
+<dialog id="signInDialog" aria-labelledby="signInTitle">
+  <form method="dialog">
+    <h2 id="signInTitle">Sign in to continue</h2>
+    <p class="soft" id="signInText"></p>
+    <div class="row"><a class="primary" href="/auth/google">Sign in with Google</a><button class="chip" value="">Cancel</button></div>
+  </form>
 </dialog>
 
 <dialog id="keyDialog" aria-labelledby="keyTitle">

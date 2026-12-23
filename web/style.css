@@ -88,6 +88,8 @@ header nav a[aria-current] { color: var(--ink); background: var(--tint); }
 .row { gap: 12px; }
 .spread { justify-content: space-between; }
 .chip { min-height: 44px; padding: 0 15px; border: 1px solid var(--line); border-radius: var(--control); background: var(--panel); font-size: 15px; font-weight: 500; transition: transform .2s var(--ease), border-color .2s, background-color .2s; }
+a.primary { text-decoration: none; }
+a.chip { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
 .chip:not(:disabled):hover { border-color: var(--teal); }
 .chip[aria-pressed="true"] { border-color: var(--teal); background: var(--tint); }
 form { display: grid; gap: 14px; }
