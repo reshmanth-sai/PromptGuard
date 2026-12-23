@@ -5,7 +5,7 @@
  */
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { GEMINI_MODEL } from './document-judge.js';
+import { GEMINI_MODEL, retryWhenBusy } from './document-judge.js';
 import { ARGUS_JUDGE_SYSTEM_PROMPT, buildJudgeUserPrompt } from './judge-prompt.js';
 
 export interface JudgeVerdict {
@@ -162,7 +162,7 @@ export class GeminiJudge {
         });
 
         const prompt = buildJudgeUserPrompt(text, contextType);
-        const result = await model.generateContent(prompt, { timeout: 15_000 });
+        const result = await retryWhenBusy(() => model.generateContent(prompt, { timeout: 15_000 }));
         const responseText = result.response.text();
         const parsed = JSON.parse(responseText);
 
