@@ -132,3 +132,11 @@ test('the page has no inline handlers and loads nothing from other sites', () =>
   assert.doesNotMatch(html, /\son[a-z]+=/i);
   assert.doesNotMatch(html + read('style.css'), /(src|href)="https?:|url\(["']?https?:|@import/);
 });
+
+test('with basic rules only, the answer never promises safety', async () => {
+  const report = await screen(web.SAMPLES.everyday.text);
+  const basic = web.explainReport({ ...report, protection: 'basic', warning: 'Gemini is not set up.' });
+  assert.equal(basic.title, 'No known attack found');
+  assert.equal(basic.summary, 'Gemini is not set up.');
+  assert.equal(web.explainReport({ ...report, protection: 'full', warning: undefined }).title, 'Safe to continue');
+});

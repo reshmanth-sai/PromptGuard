@@ -41,10 +41,18 @@ async function api(path, options = {}) {
   return data;
 }
 
+/** Says so on every page while chat text gets basic rules only. */
+async function showProtection() {
+  const { chat } = await api('/policy').catch(() => ({}));
+  if (!chat) return;
+  $('basic').hidden = chat.protection === 'full';
+  $('basic').textContent = chat.warning ? `Basic protection only. ${chat.warning}` : '';
+}
+
 const post = (path, body = {}) =>
   api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-const screen = (instruction) => post('/screen', { instruction, sessionCanary: CANARY, enableDecoy: $('decoy').checked });
+const screen = (instruction) => post('/screen', { instruction, sessionCanary: CANARY, enableDecoy: $('decoy').checked }).finally(showProtection);
 
 // ── Dialogs ──
 
@@ -646,3 +654,4 @@ $('skip').addEventListener('click', (e) => {
 });
 addEventListener('hashchange', route);
 route();
+showProtection();

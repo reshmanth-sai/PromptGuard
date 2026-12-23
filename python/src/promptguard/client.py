@@ -181,7 +181,9 @@ class PromptGuardClient:
             ledger_block=ledger_entry.get("index"),
             block_hash=ledger_entry.get("hash"),
             trace=report.get("pipelineTrace", {}),
-            honey_agent_decoy=data.get("honeyAgentDecoy")
+            honey_agent_decoy=data.get("honeyAgentDecoy"),
+            protection=report.get("protection"),
+            warning=report.get("warning")
         )
 
     def guard_tool(

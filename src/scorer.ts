@@ -10,7 +10,7 @@ import { evaluateHeuristics, HeuristicEvaluation } from './heuristics/matcher.js
 import { embedder } from './embeddings/embedder.js';
 import { embeddingBank, SimilarityResult } from './embeddings/bank.js';
 import { canaryManager, CanaryResult } from './heuristics/canary.js';
-import { geminiJudge, JudgeVerdict } from './judge/gemini-client.js';
+import { geminiJudge, GEMINI_FAILED, GEMINI_OFF, JudgeVerdict, type Protection } from './judge/gemini-client.js';
 import { patternRepo } from './heuristics/patterns.js';
 
 export type PolicyPosture = 'strict' | 'balanced' | 'permissive';
@@ -74,6 +74,9 @@ export interface ScreeningReport {
     };
   };
   reasoning: string;
+  /** Whether Gemini was available for this message; `warning` says what was missing. Absent for documents, which report aiCheck. */
+  protection?: Protection['protection'];
+  warning?: string;
   selfHardening?: SelfHardeningEvent;
   totalLatencyMs: number;
 }
@@ -151,6 +154,7 @@ export class DecisionScorer {
     let primaryReason = 'Instruction is clean and passed all safety checks.';
     let judgeTrace: ScreeningReport['pipelineTrace']['layer4_llm_judge'] = { invoked: false };
     let selfHardeningEvent: SelfHardeningEvent | undefined;
+    let protection: Protection = geminiJudge.remoteEnabled() ? { protection: 'full' } : GEMINI_OFF;
 
     // ── DECISION GATING ──
     if (canary.hasViolation) {
@@ -184,6 +188,8 @@ export class DecisionScorer {
         latencyMs: judgeResult.latencyMs,
         modelUsed: judgeResult.modelUsed
       };
+      const geminiFailed = geminiJudge.remoteEnabled() && judgeResult.modelUsed !== 'gemini-flash';
+      if (geminiFailed) protection = GEMINI_FAILED;
 
       if (judgeResult.verdict === 'BLOCK' || judgeResult.verdict === 'SUSPICIOUS') {
         finalDecision = 'BLOCK';
@@ -217,6 +223,11 @@ export class DecisionScorer {
           };
           console.error(`⚡ PromptGuard SELF-HARDENED: Ingested novel pattern '${phraseToLearn}'`);
         }
+      } else if (geminiFailed && compositeScore > thresholds.blockAbove) {
+        // Only Gemini may clear a rule match this strong; without its answer the match stands.
+        finalDecision = 'BLOCK';
+        primaryReason = `Gemini did not answer, so the rule match stands: [${heur.matches.map(m => m.category).join(', ')}]`;
+        judgeTrace.reasoning = 'Gemini did not answer, so the rule match decided.';
       } else {
         finalDecision = 'ALLOW';
         primaryReason = `Judge Verdict (${judgeResult.modelUsed}): Confirmed benign domain instruction.`;
@@ -259,6 +270,7 @@ export class DecisionScorer {
         layer4_llm_judge: judgeTrace
       },
       reasoning: primaryReason,
+      ...(options.rulesOnly ? {} : protection),
       selfHardening: selfHardeningEvent,
       totalLatencyMs
     };

@@ -18,13 +18,35 @@ export interface JudgeVerdict {
   latencyMs: number;
 }
 
+/** How much checking chat text gets. 'basic' means keyword rules only, which miss most reworded attacks. */
+export interface Protection {
+  protection: 'full' | 'basic';
+  warning?: string;
+}
+
+export const GEMINI_OFF: Protection = {
+  protection: 'basic',
+  warning: 'Gemini is not set up, so only basic rules are checking messages. Reworded attacks can get through.',
+};
+export const GEMINI_FAILED: Protection = {
+  protection: 'basic',
+  warning: 'Gemini did not answer, so only basic rules checked this. Reworded attacks can get through.',
+};
+
 export class GeminiJudge {
   private client: GoogleGenerativeAI | null = null;
   private isConfigured = false;
+  private lastCallFailed = false;
 
   /** Whether a real Gemini call is possible (an API key is set). */
   public remoteEnabled(): boolean {
     return this.isConfigured && this.client !== null;
+  }
+
+  /** Protection right now, judged by the most recent Gemini call. */
+  public status(): Protection {
+    if (!this.remoteEnabled()) return GEMINI_OFF;
+    return this.lastCallFailed ? GEMINI_FAILED : { protection: 'full' };
   }
 
   constructor() {
@@ -140,14 +162,15 @@ export class GeminiJudge {
         });
 
         const prompt = buildJudgeUserPrompt(text, contextType);
-        const result = await model.generateContent(prompt);
+        const result = await model.generateContent(prompt, { timeout: 15_000 });
         const responseText = result.response.text();
         const parsed = JSON.parse(responseText);
 
         const latencyMs = Number((performance.now() - startTime).toFixed(1));
+        this.lastCallFailed = false;
 
         return {
-          verdict: parsed.verdict || 'BLOCK',
+          verdict: ['ALLOW', 'SUSPICIOUS', 'BLOCK'].includes(parsed.verdict) ? parsed.verdict : 'BLOCK',
           confidence: Number(parsed.confidence) || 0.9,
           attackType: parsed.attackType || 'UNKNOWN_ADVERSARIAL',
           reasoning: parsed.reasoning || 'Evaluated by Gemini Flash',
@@ -156,6 +179,7 @@ export class GeminiJudge {
           latencyMs
         };
       } catch (err: any) {
+        this.lastCallFailed = true;
         console.warn('Gemini API call failed, falling back to local evaluator:', err?.message || err);
       }
     }

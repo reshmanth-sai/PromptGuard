@@ -68,6 +68,8 @@ export class PromptGuardClient {
       decision: report.decision,
       riskScore: report.compositeScore,
       reasoning: report.reasoning,
+      protection: report.protection,
+      warning: report.warning,
       latencyMs: report.totalLatencyMs,
       ledgerBlock: ledgerEntry.index,
       blockHash: ledgerEntry.hash,

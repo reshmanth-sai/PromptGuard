@@ -68,7 +68,7 @@ export function explainReport(report, decoy) {
   if (l1.hasEntropyAnomaly) tricks.push('a scrambled ending meant to confuse the AI');
 
   // Same order in which the scorer decides.
-  const stop = ok ? 5 : l3.hasViolation ? 3 : reviewed ? 4 : known ? 1 : 2;
+  const stop = ok ? 5 : l3.hasViolation ? 3 : reviewed && l4.verdict !== 'ALLOW' ? 4 : known ? 1 : 2;
 
   const marks = [
     l0.hasEvasions ? 'Disguise removed' : 'Clear',
@@ -86,8 +86,9 @@ export function explainReport(report, decoy) {
     reviewed ? l4.reasoning : 'Not needed. The answer was already clear.',
   ];
 
+  const basic = report.protection === 'basic';
   let summary;
-  if (ok) summary = 'No attack found in this instruction.';
+  if (ok) summary = basic ? report.warning : 'No attack found in this instruction.';
   else if (stop === 3) summary = 'It tried to reach protected information.';
   else if (stop === 4) summary = 'The final review judged it unsafe.';
   else if (stop === 1) summary = `This looks like ${list(tricks)}.`;
@@ -97,7 +98,7 @@ export function explainReport(report, decoy) {
 
   return {
     ok, stop, marks, reasons, summary,
-    title: ok ? 'Safe to continue' : report.decision === 'HONEY_POT_DECOY' ? 'Stopped and answered with a decoy' : 'Stopped before it reached your AI',
+    title: ok ? (basic ? 'No known attack found' : 'Safe to continue') : report.decision === 'HONEY_POT_DECOY' ? 'Stopped and answered with a decoy' : 'Stopped before it reached your AI',
     decoded: l0.decodedPayloads.map((p) => p.decoded),
     learned: report.selfHardening?.patternAdded,
     decoy: decoy?.decoyMessage,
