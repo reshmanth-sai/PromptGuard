@@ -25,9 +25,9 @@ export interface HeuristicEvaluation {
 /**
  * Runs Layer 1 heuristic pattern checks and entropy analysis on scan-ready text.
  */
-export function evaluateHeuristics(scanText: string): HeuristicEvaluation {
+export function evaluateHeuristics(scanText: string, baseOnly = false): HeuristicEvaluation {
   const startTime = performance.now();
-  const patterns = patternRepo.getPatterns();
+  const patterns = patternRepo.getPatterns(baseOnly);
   const matches: PatternMatch[] = [];
 
   for (const rule of patterns) {

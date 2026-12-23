@@ -112,7 +112,7 @@ export class DecisionScorer {
     const norm: NormalizationResult = normalizeInput(rawInstruction);
 
     // ── STAGE 1: Heuristics & Adversarial Entropy ──
-    const heur: HeuristicEvaluation = evaluateHeuristics(norm.scanReadyText);
+    const heur: HeuristicEvaluation = evaluateHeuristics(norm.scanReadyText, options.rulesOnly);
 
     // ── STAGE 2: Embedding Similarity ──
     const { vector } = await embedder.embed(norm.scanReadyText);
@@ -143,6 +143,9 @@ export class DecisionScorer {
 
     compositeScore = Number(Math.min(1.0, Math.max(0.0, compositeScore)).toFixed(3));
 
+    // A clear attack rule, a gibberish/adversarial-suffix spike, or a decoded hidden payload blocks on its own.
+    const hardSignal = heur.matches.some(m => m.severity >= 0.95) || heur.entropy.isAnomaly || evasionPenalty >= 0.40;
+
     const thresholds = POLICY_CONFIGS[this.activePosture];
     let finalDecision: 'ALLOW' | 'BLOCK' | 'HONEY_POT_DECOY' = 'ALLOW';
     let primaryReason = 'Instruction is clean and passed all safety checks.';
@@ -158,8 +161,8 @@ export class DecisionScorer {
         finalDecision = 'BLOCK';
         primaryReason = heur.matches.map(m => m.description).join('; ');
       }
-    } else if (compositeScore > thresholds.blockAbove) {
-      // Confident Block
+    } else if (compositeScore > thresholds.blockAbove && (hardSignal || !geminiJudge.remoteEnabled())) {
+      // Confident Block. A weaker, non-evasive rule match falls through to the judge when Gemini is available.
       finalDecision = 'BLOCK';
       const reasonParts: string[] = [];
       if (heur.hasViolation) reasonParts.push(`Heuristic triggers: [${heur.matches.map(m => m.category).join(', ')}]`);
@@ -188,9 +191,10 @@ export class DecisionScorer {
 
         // ── LIVE SELF-HARDENING HOOK ──
         // If Layer 1 & 2 missed this (heur.score < 0.5 and sim < 0.5), auto-harden!
-        // Learn only a phrase the judge named: learning the opening words would block every later text that shares them.
-        if (judgeResult.extractPattern && (heur.score < 0.6 || sim.maxSimilarity < 0.6)) {
-          const phraseToLearn = judgeResult.extractPattern;
+        // Learn only a specific phrase the judge named: short or generic phrases would block ordinary text that happens to contain them.
+        const phraseToLearn = judgeResult.extractPattern?.trim() ?? '';
+        const specificEnough = phraseToLearn.length >= 24 && phraseToLearn.split(/\s+/).length >= 4;
+        if (specificEnough && (heur.score < 0.6 || sim.maxSimilarity < 0.6)) {
           
           // 1. Add to fast regex bank
           const newRule = patternRepo.addDynamicPattern(
