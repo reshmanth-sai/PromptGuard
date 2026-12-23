@@ -81,7 +81,7 @@ export function generateForensicReport(entry: LedgerEntry): ForensicReport {
     owaspList.push({
       code: 'LLM01',
       title: 'Prompt Injection',
-      description: 'Heuristic pattern matches and neural embedding similarity detected unauthorized instruction override.'
+      description: 'Attack rules, the local attack model or the final review detected unauthorized instruction override.'
     });
   }
 

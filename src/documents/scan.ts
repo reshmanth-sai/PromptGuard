@@ -302,7 +302,7 @@ export function recordDocumentInLedger(result: DocumentScanResult): LedgerEntry 
     ? {
         layer0_evasionPenalty: r.pipelineTrace.layer0_normalization.hasEvasions ? 0.3 : 0,
         layer1_heuristicScore: r.pipelineTrace.layer1_heuristics.score,
-        layer2_embeddingSim: r.pipelineTrace.layer2_embeddings.maxSimilarity,
+        layer2_modelScore: r.pipelineTrace.layer2_model.score,
         layer3_canaryBreached: r.pipelineTrace.layer3_canary.hasViolation,
         layer4_judgeConfidence: r.pipelineTrace.layer4_llm_judge?.confidence,
         compositeScore: r.compositeScore,
@@ -310,7 +310,6 @@ export function recordDocumentInLedger(result: DocumentScanResult): LedgerEntry 
     : {
         layer0_evasionPenalty: 0,
         layer1_heuristicScore: 0,
-        layer2_embeddingSim: 0,
         layer3_canaryBreached: false,
         compositeScore: 0,
       };

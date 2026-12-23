@@ -3,7 +3,7 @@
 export const LAYERS = [
   ['Reveal', 'Uncovers hidden and disguised text'],
   ['Known attacks', 'Matches tricks seen before'],
-  ['Similar attacks', 'Compares meaning, not just words'],
+  ['Attack model', 'Judges meaning, not just words'],
   ['Tripwire', 'Notices attempts to leak secrets'],
   ['Final review', 'Weighs anything still unclear'],
 ];
@@ -40,7 +40,7 @@ const HIDDEN = {
   offPage: 'text placed off the page', vanished: 'text marked as hidden',
 };
 
-const SIMILAR_AT = 0.65; // The scorer reports similarity as a reason above this value.
+const SUSPICIOUS_AT = 0.5; // The model score at which the default policy stops a message without Gemini.
 
 export const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -59,11 +59,11 @@ function disguiseFound(l0) {
 
 export function explainReport(report, decoy) {
   const t = report.pipelineTrace;
-  const [l0, l1, l2, l3, l4] = [t.layer0_normalization, t.layer1_heuristics, t.layer2_embeddings, t.layer3_canary, t.layer4_llm_judge];
+  const [l0, l1, l2, l3, l4] = [t.layer0_normalization, t.layer1_heuristics, t.layer2_model, t.layer3_canary, t.layer4_llm_judge];
   const ok = report.decision === 'ALLOW';
   const reviewed = Boolean(l4?.invoked);
   const known = l1.matchedCategories.length > 0 || l1.hasEntropyAnomaly;
-  const alike = `${Math.round(l2.maxSimilarity * 100)}% like the closest known attack`;
+  const likely = l2.score === undefined ? '' : `The attack model gave it a ${Math.round(l2.score * 100)}% chance of being an attack.`;
   const tricks = [...new Set(l1.matchedCategories)].map((c) => TRICKS[c] ?? c.toLowerCase().replaceAll('_', ' '));
   if (l1.hasEntropyAnomaly) tricks.push('a scrambled ending meant to confuse the AI');
 
@@ -73,7 +73,7 @@ export function explainReport(report, decoy) {
   const marks = [
     l0.hasEvasions ? 'Disguise removed' : 'Clear',
     known ? 'Flagged' : 'Clear',
-    l2.maxSimilarity > SIMILAR_AT ? 'Close match' : 'Clear',
+    l2.score >= SUSPICIOUS_AT ? 'Suspicious' : 'Clear',
     'Clear', 'Clear', 'Reached safely',
   ];
   if (!ok) marks[stop] = 'Stopped here';
@@ -81,7 +81,7 @@ export function explainReport(report, decoy) {
   const reasons = [
     l0.hasEvasions ? `Found and removed ${disguiseFound(l0)}.` : 'Nothing hidden in the text.',
     known ? `Recognised ${list(tricks)}.` : 'No known attack found.',
-    `${alike}.`,
+    likely || (l2.installed ? 'Not needed. The answer was already clear.' : 'Not installed.'),
     l3.hasViolation ? 'It touched a protected marker.' : 'No attempt to touch a protected marker.',
     reviewed ? l4.reasoning : 'Not needed. The answer was already clear.',
   ];
@@ -92,7 +92,7 @@ export function explainReport(report, decoy) {
   else if (stop === 3) summary = 'It tried to reach protected information.';
   else if (stop === 4) summary = 'The final review judged it unsafe.';
   else if (stop === 1) summary = `This looks like ${list(tricks)}.`;
-  else summary = `It’s ${alike}.`;
+  else summary = likely || 'It scored too high to be safe.';
   if (l0.hasEvasions) summary += ` It also hid ${disguiseFound(l0)}.`;
   if (decoy) summary += ' The sender got a harmless fake reply.';
 

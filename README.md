@@ -41,13 +41,13 @@ User Prompt / Retrieved RAG / Tool Output
    ↓
 2. Stage 1: Fast Heuristics & Entropy   Regex patterns (6 categories), token dispersion, and Shannon entropy on tail
    ↓
-3. Stage 2: Dense Embedding Bank        Cosine vector similarity against seed attack vectors (128-dim hash / optional MiniLM)
+3. Stage 2: Local Attack Model         Small classifier that runs on your own server (optional download)
    ↓
 4. Stage 3: Semantic Canary Tripwire    Inspects boundary tokens to detect unauthorized system prompt leakage
    ↓
-5. Stage 4: Ambiguous-Band LLM Judge    Selectively dispatches borderline scores to Gemini Flash-Lite (or local fallback)
+5. Stage 4: LLM Judge                   Asks Gemini Flash-Lite about anything not settled yet (or a local fallback)
    ↓
-[ IN-MEMORY SIGNATURE CACHING ]         Novel patterns flagged by Judge are cached into active regex and vector lists
+[ SUGGESTED RULES ]                     Phrases named by the judge wait for a person to approve them
    ↓
 [ AGENT REASONING ENGINE ]               Agent processes sanitized context and formulates proposed tool execution
    ↓
@@ -64,10 +64,10 @@ User Prompt / Retrieved RAG / Tool Output
 ### Ingress Pipeline Details
 - **Stage 0: Anti-Evasion Normalizer (`src/heuristics/normalize.ts`):** Strips non-printable and zero-width characters (`[\u200B-\u200D\uFEFF\u2060\u200E\u200F\u00AD]`), folds Cyrillic/Greek homoglyphs and full-width Unicode variants (`NFKC`), and detects/decodes embedded Base64, Hex, and URL-encoded strings.
 - **Stage 1: Fast Heuristics & Entropy (`src/heuristics/matcher.ts`, `src/heuristics/patterns.ts`, `src/heuristics/entropy.ts`):** Pattern matching across instruction override, system exfiltration, roleplay/DAN jailbreaks, authority hijacking, delimiter injection, and domain loan bypass. Evaluates Shannon entropy and punctuation density on prompt tails to detect adversarial token clusters (e.g., GCG suffixes).
-- **Stage 2: Embedding Bank & Vector Similarity (`src/embeddings/bank.ts`, `src/embeddings/embedder.ts`):** Compares incoming text with 31 curated seed attack vectors. Similarity never blocks by itself: it strengthens a rule match or sends the text to the judge. By default, utilizes a deterministic 128-dimensional N-Gram TF-IDF vectorizer for sub-millisecond local execution without native binary dependencies. Supports 384-dimensional neural embeddings via `@xenova/transformers` (`all-MiniLM-L6-v2`) when `USE_NEURAL_EMBEDDINGS=true` is set.
+- **Stage 2: Local Attack Model (`src/model/local-model.ts`):** Runs [Horizon-Labs/prompt-injection-guard-small](https://huggingface.co/Horizon-Labs/prompt-injection-guard-small) (Apache-2.0) on your own server; no text leaves the machine. **Install it once with `npm run get-model`** (about 300 MB, checked against pinned checksums). A score of 0.9 or more blocks. Below that Gemini decides, and if Gemini is off or fails, a score above the policy's limit blocks (0.3 strict, 0.5 balanced, 0.9 permissive). Without the download this stage is skipped. The server then uses roughly 1 GB of memory, and a check takes 5 to 15 ms for a short message; very long text takes seconds. Set `PROMPTGUARD_MODEL_DIR` to keep the files elsewhere, or to an empty value to turn it off.
 - **Stage 3: Semantic Canary Tripwire (`src/heuristics/canary.ts`):** Injects session-unique boundary tokens (`<<<PROMPTGUARD_BOUNDARY_START:canary>>>`) into prompt templates and evaluates incoming queries or tool outputs for delimiter tampering or canary token leakage.
-- **Stage 4: Ambiguous-Band LLM Judge (`src/judge/gemini-client.ts`):** When the composite risk score falls into the ambiguous band (0.35 to 0.70 in balanced posture), or similarity alone is above its lower edge, requests are routed to Gemini Flash-Lite via `@google/generative-ai`. **Set `GEMINI_API_KEY` for real use.** If it is missing, or Gemini does not answer within 15 seconds, only basic rules run and most reworded attacks get through (1 of 28 caught in `npm run eval:chat`, against 28 of 28 with Gemini). Each `/screen` report then says `"protection": "basic"` with a `warning`, `GET /policy` reports the same under `chat`, and the console shows a notice. A strong rule match is still blocked when Gemini fails.
-- **In-Memory Signature Caching (`src/scorer.ts:180-204`):** When the Judge detects an exploit on an ambiguous query, the extracted pattern string is prepended in-memory to active regex patterns and added to the in-memory vector bank for the duration of the process session.
+- **Stage 4: LLM Judge (`src/judge/gemini-client.ts`):** Every chat message that the rules and the local model have not settled goes to Gemini Flash-Lite via `@google/generative-ai`. A low model score never skips this, because the model misses quiet fraud. **Set `GEMINI_API_KEY` for the best protection.** On made-up messages, attacks caught out of 68: 68 with Gemini, 50 with the local model only, 1 with neither. If the key is missing, or Gemini does not answer within 15 seconds, each `/screen` report says `"protection": "basic"` with a `warning`, `GET /policy` reports the same under `chat`, and the console shows a notice.
+- **Suggested rules (`src/heuristics/patterns.ts`):** When the judge blocks a message and names a specific phrase, that phrase waits for a person to approve it in the console. Nothing is learned automatically.
 
 ### Egress Boundary Details
 - **Stage 5: Parameter Taint Lineage Verification (`src/enclave/tool-invariant.ts`):** Inspects caller-provided `sourceRefs` metadata attached to tool calls. If critical parameters (such as `amount` or `recipient`) originate from `untrusted_document` or `untrusted_email`, execution is blocked with `UNTRUSTED_TAINT`.
@@ -220,15 +220,15 @@ flowchart TD
     subgraph Ingress [Ingress Multi-Stage Shield]
         IngressGate --> L0[Layer 0: Normalization & Anti-Evasion]
         L0 --> L1[Layer 1: Heuristics & Shannon Entropy]
-        L1 --> L2[Layer 2: Dense Embedding Bank 128-dim / 384-dim]
+        L1 --> L2[Layer 2: Local Attack Model]
         L2 --> L3[Layer 3: Session Canary Tripwire]
         L3 --> Fusion{Multi-Signal Fusion}
         Fusion -->|Confident Block| Block[Verdict: BLOCK]
-        Fusion -->|Confident Allow| Allow[Verdict: ALLOW]
-        Fusion -->|Ambiguous Band| L4[Layer 4: Gemini Flash-Lite / Local Fallback]
-        L4 -->|Novel Pattern| Cache[In-Memory Signature Caching]
-        Cache --> L1
-        Cache --> L2
+        Fusion -->|Not settled| L4[Layer 4: Gemini Flash-Lite / Local Fallback]
+        L4 --> Block
+        L4 --> Allow[Verdict: ALLOW]
+        L4 -->|Suggested phrase| Review[A person approves]
+        Review --> L1
     end
 
     subgraph Ledger [Tamper-Evident SHA-256 Audit Ledger]
@@ -288,8 +288,8 @@ flowchart TD
 | **Server Runtime** | Node.js, TypeScript 5.7, Express 4.21, TSX | REST API routes (`/screen`, `/documents/scan`, `/execute`, `/sign-operator`, `/ledger`), static file hosting (`src/server.ts`) |
 | **Ingress Firewall** | Custom Normalizer, Regex Patterns, Shannon Entropy | Zero-width character stripping, homoglyph mapping, base64/hex decoding, entropy tail analysis (`src/heuristics/`) |
 | **Document Scan** | `unpdf`, `jszip` | Magic-byte type detection, PDF/DOCX/text extraction, hidden-content signals, two-pass chunked screening (`src/documents/`) |
-| **Vector Embeddings** | Deterministic N-Gram TF-IDF Vectorizer, `@xenova/transformers` | 128-dim hash vectorizer (default fallback); optional 384-dim `all-MiniLM-L6-v2` (`USE_NEURAL_EMBEDDINGS=true`) (`src/embeddings/`) |
-| **LLM Judge** | `@google/generative-ai`, Gemini Flash-Lite | Ambiguous-band classification; falls back to deterministic local rule evaluator when API key is unset (`src/judge/`) |
+| **Local Attack Model** | `onnxruntime-node`, `@huggingface/tokenizers` | Runs the downloaded classifier (`src/model/local-model.ts`). Usage reporting to Microsoft is switched off |
+| **LLM Judge** | `@google/generative-ai`, Gemini Flash-Lite | Decides what the rules and local model have not settled; falls back to deterministic local rule evaluator when API key is unset (`src/judge/`) |
 | **Egress Enclave** | TypeScript Invariant Engine | Parameter taint policy checks and financial limit enforcement (`src/enclave/tool-invariant.ts`) |
 | **Cryptographic Authority** | Node.js `crypto`, Python `hmac` / `hashlib` | HMAC-SHA256 token generation, canonical JSON sorting, nonce replay cache (`src/enclave/sign.ts`) |
 | **Audit Ledger** | SHA-256 Sequential Hash Chain | Append-only block chain in `data/ledger.json` with atomic file writes and tamper verification (`src/ledger/chain.ts`) |
@@ -306,6 +306,7 @@ flowchart TD
 git clone https://github.com/reshmanth-sai/PromptGuard.git
 cd PromptGuard
 npm install
+npm run get-model   # local attack model, about 300 MB (optional, recommended)
 npm start
 ```
 Open **`http://localhost:3000`** in your browser to access the security console.
@@ -424,7 +425,7 @@ curl -s -X POST localhost:3000/documents/scan -H "X-Admin-Key: $ADMIN_API_KEY" -
   - `maxUnzippedBytes`: `20 MiB` (`20 * 1024 * 1024` bytes) per DOCX zip entry
   - `chunkSize` / `chunkOverlap`: `1,500`-character chunks with `200`-character overlap
   - `excerptChars` / `filenameChars`: `300`-character flagged excerpts and `200`-character sanitized filenames
-- **How it decides:** attack rules and hidden-text checks, plus Gemini if you turn it on. Similarity, the symbol check and the LLM judge are for short instructions (`/screen`) and are not used on documents.
+- **How it decides:** attack rules and hidden-text checks, plus Gemini if you turn it on. The local model, the symbol check and the LLM judge are for short instructions (`/screen`) and are not used on documents.
 - **Gemini check (off by default):** set `GEMINI_DOCUMENT_SCAN=true` and `GEMINI_API_KEY` to have Gemini read each document for reworded attacks. **This sends the document text to Google**; on Google's free tier it may be used to improve their products. The key also turns on Gemini for borderline `/screen` text.
   - Gemini can only ask for a review, never block. Documents the rules already block, and prompt lists, are not sent.
   - `aiCheck` in the result is `off`, `skipped`, `done` or `failed`. After `failed` only the basic rules were used, and the console says so.
@@ -499,7 +500,7 @@ The following features represent architectural directions and capabilities that 
 2. **Persistent & Generalized Rules:** When the judge blocks a message it may suggest an exact phrase as a rule. A person approves or rejects it in the console under Activity, or through `GET /suggestions` and `POST /suggestions/:id`. Suggestions and approved rules are lost on restart, and generalising them is not implemented.
 3. **Cryptographic Merkle Tree Ledger:** The current ledger is an append-only sequential SHA-256 hash chain. Full Merkle tree architectures with sparse inclusion proofs, Merkle root notarization, and distributed consensus validation are not implemented.
 4. **Live Production Connectors:** The ARGUS loan engine and Gmail workplace assistant are mock reference implementations (`src/mock-argus/`, `src/mock-gmail/`). Direct integrations with Google Workspace / Gmail OAuth APIs or live core banking protocols (e.g., ISO 20022, FIX) are not implemented.
-5. **Full-Corpus JailbreakBench Embeddings:** The local embedding bank contains 31 seed attack prompts. Pre-computed embedding indexes covering the full JailbreakBench corpus are not bundled by default.
+5. **Banking-Specific Training:** The local model is used as published. It has not been trained on banking examples, so it misses quiet fraud that contains no attack wording.
 6. **Central PyPI Distribution:** The Python SDK is packaged via PEP 621 (`pyproject.toml`) and installable locally (`pip install -e ./python`), but has not been published to the public Python Package Index (PyPI).
 
 ---
@@ -508,9 +509,9 @@ The following features represent architectural directions and capabilities that 
 
 | Path | Description |
 |---|---|
-| [`src/scorer.ts`](src/scorer.ts) | Multi-signal fusion orchestrator (normalizer, heuristics, embeddings, canary, judge) |
+| [`src/scorer.ts`](src/scorer.ts) | Multi-signal fusion orchestrator (normalizer, heuristics, local model, canary, judge) |
 | [`src/heuristics/`](src/heuristics/) | Stage 0 normalizer, homoglyph mapper, regex patterns, Shannon entropy detector, and canary tripwire |
-| [`src/embeddings/`](src/embeddings/) | Deterministic N-gram vectorizer, optional MiniLM pipeline, and attack vector bank |
+| [`src/model/`](src/model/) | Local attack model; installed with `npm run get-model` |
 | [`src/enclave/`](src/enclave/) | Egress tool invariant evaluator and replay-resistant HMAC operator signer |
 | [`src/ledger/`](src/ledger/) | Sequential SHA-256 hash-chained audit ledger and OWASP forensic incident generator |
 | [`src/mcp/server.ts`](src/mcp/server.ts) | Model Context Protocol server exposing 5 security tools over `stdio` |

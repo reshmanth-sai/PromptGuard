@@ -8,11 +8,11 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "tsx src/server.ts",
-    "test": "GEMINI_API_KEY= GEMINI_DOCUMENT_SCAN= USE_NEURAL_EMBEDDINGS= node --import tsx --test \"src/**/*.test.ts\"",
+    "test": "GEMINI_API_KEY= GEMINI_DOCUMENT_SCAN= PROMPTGUARD_MODEL_DIR= node --import tsx --test \"src/**/*.test.ts\"",
     "eval": "tsx scripts/eval.ts",
     "eval:chat": "tsx scripts/eval-chat.ts",
     "eval:documents": "tsx scripts/eval-documents.ts",
-    "build-bank": "tsx scripts/build-embedding-bank.ts",
+    "get-model": "tsx scripts/get-model.ts",
     "mcp": "tsx src/mcp/server.ts",
     "agent-demo": "tsx examples/autonomous-agent-interceptor.ts",
     "test-mcp": "tsx examples/interactive-mcp-client.ts",
@@ -32,12 +32,13 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@google/generative-ai": "^0.24.0",
+    "@huggingface/tokenizers": "^0.3.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@xenova/transformers": "^2.17.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "jszip": "^3.10.2",
+    "onnxruntime-node": "^1.31.1",
     "unpdf": "^3.1.0"
   },
   "devDependencies": {

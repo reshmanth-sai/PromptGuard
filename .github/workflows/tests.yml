@@ -19,6 +19,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip # Leaves out GPU files we do not use.
       - run: npx tsc --noEmit
       - run: npm test
 

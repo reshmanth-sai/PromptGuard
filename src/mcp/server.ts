@@ -178,7 +178,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           layerScores: {
             layer0_evasionPenalty: report.pipelineTrace.layer0_normalization.hasEvasions ? 0.3 : 0,
             layer1_heuristicScore: report.pipelineTrace.layer1_heuristics.score,
-            layer2_embeddingSim: report.pipelineTrace.layer2_embeddings.maxSimilarity,
+            layer2_modelScore: report.pipelineTrace.layer2_model.score,
             layer3_canaryBreached: report.pipelineTrace.layer3_canary.hasViolation,
             layer4_judgeConfidence: report.pipelineTrace.layer4_llm_judge?.confidence,
             compositeScore: report.compositeScore
@@ -238,7 +238,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           layerScores: {
             layer0_evasionPenalty: 0,
             layer1_heuristicScore: check.allowed ? 0 : 0.95,
-            layer2_embeddingSim: 0,
             layer3_canaryBreached: false,
             compositeScore: check.allowed ? 0 : 1.0
           },

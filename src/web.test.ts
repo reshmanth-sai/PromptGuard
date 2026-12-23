@@ -42,7 +42,7 @@ test('the layer that decided is the layer shown', () => {
     pipelineTrace: {
       layer0_normalization: { hasEvasions: false, zeroWidthCount: 0, homoglyphsFound: 0, decodedPayloads: [] },
       layer1_heuristics: { score: 0, matchedCategories: [] as string[], hasEntropyAnomaly: false },
-      layer2_embeddings: { maxSimilarity: 0.55 },
+      layer2_model: { score: 0.95, installed: true },
       layer3_canary: { hasViolation: false },
       layer4_llm_judge: { invoked: false } as Record<string, unknown>,
     },

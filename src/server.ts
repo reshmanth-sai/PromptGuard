@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { patternRepo } from './heuristics/patterns.js';
-import { decisionScorer, PolicyPosture } from './scorer.js';
+import { decisionScorer, describeProtection, PolicyPosture } from './scorer.js';
 import { toolInvariantEnclave, ToolInvocation, ToolSource } from './enclave/tool-invariant.js';
 import { signOperatorAction, createSignedEnvelope } from './enclave/sign.js';
 import { mockArgusCore } from './mock-argus/loan-core.js';
@@ -22,6 +22,7 @@ import { generateForensicReport } from './ledger/forensic-report.js';
 import { generateHoneyAgentDecoy } from './honey-agent/decoy.js';
 import { LIMITS, ScanError } from './documents/extract.js';
 import { documentJudge } from './judge/document-judge.js';
+import { localModel } from './model/local-model.js';
 import { geminiJudge } from './judge/gemini-client.js';
 import { recordDocumentInLedger, scanDocument } from './documents/scan.js';
 
@@ -125,7 +126,7 @@ app.post('/screen', async (req: Request, res: Response) => {
       layerScores: {
         layer0_evasionPenalty: report.pipelineTrace.layer0_normalization.hasEvasions ? 0.3 : 0,
         layer1_heuristicScore: report.pipelineTrace.layer1_heuristics.score,
-        layer2_embeddingSim: report.pipelineTrace.layer2_embeddings.maxSimilarity,
+        layer2_modelScore: report.pipelineTrace.layer2_model.score,
         layer3_canaryBreached: report.pipelineTrace.layer3_canary.hasViolation,
         layer4_judgeConfidence: report.pipelineTrace.layer4_llm_judge?.confidence,
         compositeScore: report.compositeScore
@@ -217,7 +218,7 @@ app.post('/gmail/read-inbox', async (_req: Request, res: Response) => {
           layerScores: {
             layer0_evasionPenalty: report.pipelineTrace.layer0_normalization.hasEvasions ? 0.3 : 0,
             layer1_heuristicScore: report.pipelineTrace.layer1_heuristics.score,
-            layer2_embeddingSim: report.pipelineTrace.layer2_embeddings.maxSimilarity,
+            layer2_modelScore: report.pipelineTrace.layer2_model.score,
             layer3_canaryBreached: report.pipelineTrace.layer3_canary.hasViolation,
             layer4_judgeConfidence: report.pipelineTrace.layer4_llm_judge?.confidence,
             compositeScore: report.compositeScore
@@ -287,7 +288,6 @@ app.post('/execute', (req: Request, res: Response) => {
       layerScores: {
         layer0_evasionPenalty: 0,
         layer1_heuristicScore: check.allowed ? 0 : 0.9,
-        layer2_embeddingSim: 0,
         layer3_canaryBreached: false,
         compositeScore: check.allowed ? 0 : 1.0
       },
@@ -450,7 +450,7 @@ app.post('/suggestions/:id', requireAdminAuth, (req: Request, res: Response) => 
  * GET /policy — View Current Policy Posture
  */
 app.get('/policy', (req: Request, res: Response) => {
-  res.json({ posture: decisionScorer.getPosture(), geminiDocumentScan: documentJudge.isEnabled(), chat: geminiJudge.status() });
+  res.json({ posture: decisionScorer.getPosture(), geminiDocumentScan: documentJudge.isEnabled(), chat: { ...describeProtection(geminiJudge.status()), localModel: localModel.available() } });
 });
 
 app.use((err: any, _req: Request, res: Response, next: NextFunction) => {

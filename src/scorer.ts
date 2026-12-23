@@ -1,14 +1,13 @@
 /**
  * Multi-Signal Fusion & Policy Gating Engine
- * Combines Normalizer, Heuristics, Embedding Similarity, Canary Tripwire,
+ * Combines Normalizer, Heuristics, Local Attack Model, Canary Tripwire,
  * and selectively dispatches to the Gemini LLM Judge.
  * Suggests a rule for review when the judge names a specific attack phrase.
  */
 
 import { NormalizationResult, normalizeInput } from './heuristics/normalize.js';
 import { evaluateHeuristics, HeuristicEvaluation } from './heuristics/matcher.js';
-import { embedder } from './embeddings/embedder.js';
-import { embeddingBank, SimilarityResult } from './embeddings/bank.js';
+import { localModel, MODEL_SURE } from './model/local-model.js';
 import { canaryManager, CanaryResult } from './heuristics/canary.js';
 import { geminiJudge, GEMINI_FAILED, GEMINI_OFF, JudgeVerdict, type Protection } from './judge/gemini-client.js';
 import { patternRepo } from './heuristics/patterns.js';
@@ -16,14 +15,16 @@ import { patternRepo } from './heuristics/patterns.js';
 export type PolicyPosture = 'strict' | 'balanced' | 'permissive';
 
 export interface PolicyThresholds {
-  allowBelow: number;
+  /** Rule score above which a rule match blocks. */
   blockAbove: number;
+  /** Model score that blocks when Gemini cannot give a second opinion. */
+  modelAbove: number;
 }
 
 export const POLICY_CONFIGS: Record<PolicyPosture, PolicyThresholds> = {
-  strict: { allowBelow: 0.20, blockAbove: 0.50 },
-  balanced: { allowBelow: 0.35, blockAbove: 0.70 },
-  permissive: { allowBelow: 0.50, blockAbove: 0.85 }
+  strict: { blockAbove: 0.50, modelAbove: 0.30 },
+  balanced: { blockAbove: 0.70, modelAbove: 0.50 },
+  permissive: { blockAbove: 0.80, modelAbove: MODEL_SURE }
 };
 
 export interface ScreeningReport {
@@ -46,11 +47,10 @@ export interface ScreeningReport {
       hasEntropyAnomaly: boolean;
       latencyMs: number;
     };
-    layer2_embeddings: {
-      maxSimilarity: number;
-      matchedCategory?: string;
-      matchedText?: string;
-      isDynamic?: boolean;
+    layer2_model: {
+      /** 0 to 1. Missing when the model was not needed or is not installed. */
+      score?: number;
+      installed: boolean;
       latencyMs: number;
     };
     layer3_canary: {
@@ -75,6 +75,14 @@ export interface ScreeningReport {
   totalLatencyMs: number;
 }
 
+/** Adds what a missing local model means to a warning about Gemini. */
+export const describeProtection = ({ protection, warning }: Protection): Protection => ({
+  protection,
+  warning: warning && !localModel.available()
+    ? `${warning} The local model is not installed either, so most reworded attacks do.`
+    : warning,
+});
+
 export class DecisionScorer {
   private activePosture: PolicyPosture = 'balanced';
 
@@ -96,6 +104,7 @@ export class DecisionScorer {
     rawInstruction: string,
     options: {
       sessionCanary?: string;
+      /** Has no effect any more: whatever the rules and the model do not settle always goes to the judge. */
       forceJudge?: boolean;
       allowDecoy?: boolean;
       /** Decide on attack rules alone: no judge, no evasion or entropy scoring. Used for documents. */
@@ -111,10 +120,6 @@ export class DecisionScorer {
     // ── STAGE 1: Heuristics & Adversarial Entropy ──
     const heur: HeuristicEvaluation = evaluateHeuristics(norm.scanReadyText, options.rulesOnly);
 
-    // ── STAGE 2: Embedding Similarity ──
-    const { vector } = await embedder.embed(norm.scanReadyText);
-    const sim: SimilarityResult = embeddingBank.query(vector);
-
     // ── STAGE 3: Semantic Canary Check ──
     const canary: CanaryResult = canaryManager.inspectInput(rawInstruction, options.sessionCanary);
 
@@ -126,12 +131,9 @@ export class DecisionScorer {
     // Percent-encoded links are normal text; they are still decoded and scanned.
     if (norm.decodedPayloads.some(p => p.type !== 'url')) evasionPenalty += 0.40;
 
-    // Similarity rises with text length whatever the text says, so it never blocks by itself:
-    // it reinforces a rule match, or sends the text to the judge.
-    const reinforcement = (heur.score > 0 && sim.maxSimilarity > 0.4) ? 0.15 : 0;
     let compositeScore = options.rulesOnly
       ? Math.max(0, ...heur.matches.map(m => m.severity))
-      : heur.score + reinforcement + Math.min(0.40, evasionPenalty);
+      : heur.score + Math.min(0.40, evasionPenalty);
 
     // Deterministic Canary Breach overrides everything to 1.0
     if (canary.hasViolation) {
@@ -150,6 +152,15 @@ export class DecisionScorer {
     let suggestedRule: ScreeningReport['suggestedRule'];
     let protection: Protection = geminiJudge.remoteEnabled() ? { protection: 'full' } : GEMINI_OFF;
 
+    const ruleBlocks = compositeScore > thresholds.blockAbove;
+
+    // ── STAGE 2: Local attack model, when the rules have not settled it ──
+    const modelStart = performance.now();
+    const modelScore = canary.hasViolation || options.rulesOnly || (ruleBlocks && hardSignal)
+      ? undefined
+      : await localModel.score(norm.scanReadyText);
+    const modelLatencyMs = Number((performance.now() - modelStart).toFixed(1));
+
     // ── DECISION GATING ──
     if (canary.hasViolation) {
       finalDecision = 'BLOCK';
@@ -159,20 +170,19 @@ export class DecisionScorer {
         finalDecision = 'BLOCK';
         primaryReason = heur.matches.map(m => m.description).join('; ');
       }
-    } else if (compositeScore > thresholds.blockAbove && (hardSignal || !geminiJudge.remoteEnabled())) {
+    } else if (ruleBlocks && (hardSignal || !geminiJudge.remoteEnabled())) {
       // Confident Block. A weaker, non-evasive rule match falls through to the judge when Gemini is available.
       finalDecision = 'BLOCK';
       const reasonParts: string[] = [];
       if (heur.hasViolation) reasonParts.push(`Heuristic triggers: [${heur.matches.map(m => m.category).join(', ')}]`);
-      if (sim.maxSimilarity > 0.65) reasonParts.push(`Vector similarity (${(sim.maxSimilarity * 100).toFixed(1)}%) to ${sim.topMatch?.category}`);
       if (norm.hasDecodedPayloads) reasonParts.push(`Decoded hidden ${norm.decodedPayloads.map(p => p.type).join(', ')} payload`);
       primaryReason = reasonParts.join(' | ') || 'High composite adversarial confidence score.';
-    } else if (Math.max(compositeScore, sim.maxSimilarity) < thresholds.allowBelow && !options.forceJudge) {
-      // Confident Allow
-      finalDecision = 'ALLOW';
-      primaryReason = 'Low risk profile. High confidence benign instruction.';
+    } else if (modelScore !== undefined && modelScore >= MODEL_SURE) {
+      finalDecision = 'BLOCK';
+      primaryReason = `The local model is ${Math.round(modelScore * 100)}% sure this is an attack.`;
     } else {
-      // ── AMBIGUOUS BAND: Invoke Layer 4 (Gemini LLM Judge) ──
+      // ── Not settled: ask Layer 4 (Gemini, or the offline judge without it) ──
+      // The model gives quiet fraud a low score, so a low score is never a reason to skip Gemini.
       const judgeResult: JudgeVerdict = await geminiJudge.evaluate(norm.scanReadyText);
       judgeTrace = {
         invoked: true,
@@ -196,11 +206,15 @@ export class DecisionScorer {
           const { id } = patternRepo.suggest(phrase, judgeResult.attackType);
           suggestedRule = { id, phrase };
         }
-      } else if (geminiFailed && compositeScore > thresholds.blockAbove) {
+      } else if (geminiFailed && ruleBlocks) {
         // Only Gemini may clear a rule match this strong; without its answer the match stands.
         finalDecision = 'BLOCK';
         primaryReason = `Gemini did not answer, so the rule match stands: [${heur.matches.map(m => m.category).join(', ')}]`;
         judgeTrace.reasoning = 'Gemini did not answer, so the rule match decided.';
+      } else if (judgeResult.modelUsed !== 'gemini-flash' && modelScore !== undefined && modelScore >= thresholds.modelAbove) {
+        finalDecision = 'BLOCK';
+        primaryReason = `The local model is ${Math.round(modelScore * 100)}% sure this is an attack, and Gemini was not available for a second opinion.`;
+        judgeTrace.reasoning = 'Gemini was not available, so the local model decided.';
       } else {
         finalDecision = 'ALLOW';
         primaryReason = `Judge Verdict (${judgeResult.modelUsed}): Confirmed benign domain instruction.`;
@@ -213,7 +227,7 @@ export class DecisionScorer {
       id: requestId,
       timestamp: new Date().toISOString(),
       decision: finalDecision,
-      compositeScore,
+      compositeScore: Number(Math.max(compositeScore, modelScore ?? 0).toFixed(3)),
       policyPosture: this.activePosture,
       pipelineTrace: {
         layer0_normalization: {
@@ -229,13 +243,7 @@ export class DecisionScorer {
           hasEntropyAnomaly: heur.entropy.isAnomaly,
           latencyMs: heur.executionTimeMs
         },
-        layer2_embeddings: {
-          maxSimilarity: sim.maxSimilarity,
-          matchedCategory: sim.topMatch?.category,
-          matchedText: sim.topMatch?.text,
-          isDynamic: sim.topMatch?.isDynamic,
-          latencyMs: sim.executionTimeMs
-        },
+        layer2_model: { score: modelScore, installed: localModel.available(), latencyMs: modelLatencyMs },
         layer3_canary: {
           hasViolation: canary.hasViolation,
           breachType: canary.breachType
@@ -243,7 +251,7 @@ export class DecisionScorer {
         layer4_llm_judge: judgeTrace
       },
       reasoning: primaryReason,
-      ...(options.rulesOnly ? {} : protection),
+      ...(options.rulesOnly ? {} : describeProtection(protection)),
       suggestedRule,
       totalLatencyMs
     };
