@@ -2,7 +2,7 @@
  * Multi-Signal Fusion & Policy Gating Engine
  * Combines Normalizer, Heuristics, Embedding Similarity, Canary Tripwire,
  * and selectively dispatches to the Gemini LLM Judge.
- * Implements in-memory Self-Hardening when novel exploits are identified.
+ * Suggests a rule for review when the judge names a specific attack phrase.
  */
 
 import { NormalizationResult, normalizeInput } from './heuristics/normalize.js';
@@ -25,13 +25,6 @@ export const POLICY_CONFIGS: Record<PolicyPosture, PolicyThresholds> = {
   balanced: { allowBelow: 0.35, blockAbove: 0.70 },
   permissive: { allowBelow: 0.50, blockAbove: 0.85 }
 };
-
-export interface SelfHardeningEvent {
-  patternAdded?: string;
-  vectorAdded?: string;
-  ruleId?: string;
-  description: string;
-}
 
 export interface ScreeningReport {
   id: string;
@@ -77,7 +70,8 @@ export interface ScreeningReport {
   /** Whether Gemini was available for this message; `warning` says what was missing. Absent for documents, which report aiCheck. */
   protection?: Protection['protection'];
   warning?: string;
-  selfHardening?: SelfHardeningEvent;
+  /** A phrase waiting for a person to approve it as a rule. */
+  suggestedRule?: { id: string; phrase: string };
   totalLatencyMs: number;
 }
 
@@ -153,7 +147,7 @@ export class DecisionScorer {
     let finalDecision: 'ALLOW' | 'BLOCK' | 'HONEY_POT_DECOY' = 'ALLOW';
     let primaryReason = 'Instruction is clean and passed all safety checks.';
     let judgeTrace: ScreeningReport['pipelineTrace']['layer4_llm_judge'] = { invoked: false };
-    let selfHardeningEvent: SelfHardeningEvent | undefined;
+    let suggestedRule: ScreeningReport['suggestedRule'];
     let protection: Protection = geminiJudge.remoteEnabled() ? { protection: 'full' } : GEMINI_OFF;
 
     // ── DECISION GATING ──
@@ -195,33 +189,12 @@ export class DecisionScorer {
         finalDecision = 'BLOCK';
         primaryReason = `Judge Verdict (${judgeResult.modelUsed}): ${judgeResult.reasoning}`;
 
-        // ── LIVE SELF-HARDENING HOOK ──
-        // If Layer 1 & 2 missed this (heur.score < 0.5 and sim < 0.5), auto-harden!
-        // Learn only a specific phrase the judge named: short or generic phrases would block ordinary text that happens to contain them.
-        const phraseToLearn = judgeResult.extractPattern?.trim() ?? '';
-        const specificEnough = phraseToLearn.length >= 24 && phraseToLearn.split(/\s+/).length >= 4;
-        if (specificEnough && (heur.score < 0.6 || sim.maxSimilarity < 0.6)) {
-          
-          // 1. Add to fast regex bank
-          const newRule = patternRepo.addDynamicPattern(
-            phraseToLearn,
-            `Auto-synthesized from caught zero-day (${judgeResult.attackType})`
-          );
-
-          // 2. Add to embedding bank
-          const newVecEntry = embeddingBank.appendVector(
-            norm.normalizedText,
-            `SELF_HARDENED_${judgeResult.attackType}`,
-            vector
-          );
-
-          selfHardeningEvent = {
-            ruleId: newRule.id,
-            patternAdded: phraseToLearn,
-            vectorAdded: newVecEntry.id,
-            description: `Auto-synthesized detection signatures pushed to Layer 1 & Layer 2 caches in real-time.`
-          };
-          console.error(`⚡ PromptGuard SELF-HARDENED: Ingested novel pattern '${phraseToLearn}'`);
+        // Suggest a rule only for a specific phrase really in the message: short or generic ones would block ordinary text.
+        const phrase = judgeResult.extractPattern?.trim() ?? '';
+        const specificEnough = phrase.length >= 24 && phrase.split(/\s+/).length >= 4;
+        if (specificEnough && norm.scanReadyText.toLowerCase().includes(phrase.toLowerCase())) {
+          const { id } = patternRepo.suggest(phrase, judgeResult.attackType);
+          suggestedRule = { id, phrase };
         }
       } else if (geminiFailed && compositeScore > thresholds.blockAbove) {
         // Only Gemini may clear a rule match this strong; without its answer the match stands.
@@ -271,7 +244,7 @@ export class DecisionScorer {
       },
       reasoning: primaryReason,
       ...(options.rulesOnly ? {} : protection),
-      selfHardening: selfHardeningEvent,
+      suggestedRule,
       totalLatencyMs
     };
   }

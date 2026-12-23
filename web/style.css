@@ -249,3 +249,4 @@ pre { max-height: 56dvh; margin: 0 0 18px; padding: 18px; overflow: auto; border
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; }
 }
+#suggestions .list { margin-top: 12px; }

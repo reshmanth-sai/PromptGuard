@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { patternRepo } from './heuristics/patterns.js';
 import { decisionScorer, PolicyPosture } from './scorer.js';
 import { toolInvariantEnclave, ToolInvocation, ToolSource } from './enclave/tool-invariant.js';
 import { signOperatorAction, createSignedEnvelope } from './enclave/sign.js';
@@ -420,6 +421,29 @@ app.post('/policy', requireAdminAuth, (req: Request, res: Response) => {
     posture: decisionScorer.getPosture(),
     message: `Policy successfully adjusted to ${posture}.`
   });
+});
+
+/**
+ * GET /suggestions — Phrases waiting for a person to approve them as rules
+ */
+app.get('/suggestions', requireAdminAuth, (_req: Request, res: Response) => {
+  res.json({ suggestions: patternRepo.getSuggestions() });
+});
+
+/**
+ * POST /suggestions/:id — Approve or reject a suggested rule
+ */
+app.post('/suggestions/:id', requireAdminAuth, (req: Request, res: Response) => {
+  if (typeof req.body?.approve !== 'boolean') {
+    res.status(400).json({ error: 'Field "approve" must be true or false.' });
+    return;
+  }
+  const suggestion = patternRepo.resolveSuggestion(req.params.id as string, req.body.approve);
+  if (!suggestion) {
+    res.status(404).json({ error: 'NOT_FOUND', message: 'That suggestion is no longer waiting.' });
+    return;
+  }
+  res.json({ suggestion, approved: req.body.approve });
 });
 
 /**

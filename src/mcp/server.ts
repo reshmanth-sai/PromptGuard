@@ -199,7 +199,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 latencyMs: report.totalLatencyMs,
                 reasoning: report.reasoning,
                 pipelineTrace: report.pipelineTrace,
-                selfHardened: Boolean(report.selfHardening),
+                suggestedRule: report.suggestedRule?.phrase,
                 ledgerBlockIndex: ledgerEntry.index,
                 blockHash: ledgerEntry.hash
               }, null, 2)

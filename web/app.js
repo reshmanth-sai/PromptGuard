@@ -100,8 +100,8 @@ function reportVerdict(answer) {
   if (answer.decoded.length) rows.push(['Hidden message', answer.decoded.join(' ')]);
   if (answer.decoy) rows.push(['Decoy reply', answer.decoy]);
   rows.push(['From the engine', answer.engine]);
-  const learned = answer.learned ? `<p>PromptGuard learned this trick and will catch it sooner next time: “${esc(answer.learned)}”</p>` : '';
-  return verdict(answer, learned + why(rows));
+  const suggested = answer.suggested ? `<p>Suggested a new rule: “${esc(answer.suggested)}”. It does nothing until someone approves it in Activity.</p>` : '';
+  return verdict(answer, suggested + why(rows));
 }
 
 const problem = (err) => verdict({ ok: false, title: 'That didn’t work', summary: err.message });
@@ -458,6 +458,27 @@ async function verifyRecord(box) {
   }
 }
 $('verify').addEventListener('click', () => busy($('verify'), 'Verifying…', () => verifyRecord($('verifyAnswer'))));
+
+// ── Suggested rules ──
+
+async function showSuggestions(note = '') {
+  const { suggestions } = await api('/suggestions');
+  const rows = suggestions.map((s) => `<li class="item"><b>“${esc(s.phrase)}”</b><span class="row">
+    <button type="button" class="chip" data-approve="true" data-id="${esc(s.id)}">Approve</button>
+    <button type="button" class="chip" data-approve="false" data-id="${esc(s.id)}">Reject</button></span></li>`).join('');
+  $('suggestions').innerHTML = `${note ? `<p>${esc(note)}</p>` : ''}${rows
+    ? `<p class="soft">Once approved, any chat message containing the phrase is blocked until the server restarts. Reject phrases that ordinary messages could contain.</p><ol class="list">${rows}</ol>`
+    : '<p class="soft">No suggestions are waiting.</p>'}`;
+}
+const suggestionProblem = (err) => { $('suggestions').innerHTML = problem(err); };
+$('review').addEventListener('click', () => busy($('review'), 'Loading…', () => showSuggestions().catch(suggestionProblem)));
+$('suggestions').addEventListener('click', async (e) => {
+  const button = e.target.closest('[data-approve]');
+  if (!button) return;
+  const approve = button.dataset.approve === 'true';
+  await busy(button, 'Saving…', () => post(`/suggestions/${encodeURIComponent(button.dataset.id)}`, { approve })
+    .then(() => showSuggestions(approve ? 'Rule approved.' : 'Suggestion rejected.')).catch(suggestionProblem));
+});
 
 $('ledger').addEventListener('click', async (e) => {
   const id = e.target.closest('[data-report]')?.dataset.report;
