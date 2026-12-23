@@ -10,6 +10,7 @@
     "start": "tsx src/server.ts",
     "test": "GEMINI_API_KEY= GEMINI_DOCUMENT_SCAN= USE_NEURAL_EMBEDDINGS= node --import tsx --test \"src/**/*.test.ts\"",
     "eval": "tsx scripts/eval.ts",
+    "eval:chat": "tsx scripts/eval-chat.ts",
     "eval:documents": "tsx scripts/eval-documents.ts",
     "build-bank": "tsx scripts/build-embedding-bank.ts",
     "mcp": "tsx src/mcp/server.ts",
