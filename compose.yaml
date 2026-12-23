@@ -1,0 +1,17 @@
+services:
+  promptguard:
+    build: .
+    restart: unless-stopped
+    # Only this machine can connect. Put an HTTPS reverse proxy in front for everyone else.
+    ports: ['127.0.0.1:3000:3000']
+    environment:
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in .env}
+      OPERATOR_SECRET: ${OPERATOR_SECRET:?Set OPERATOR_SECRET in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
+    volumes: ['audit-log:/data']
+
+volumes:
+  audit-log:

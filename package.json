@@ -39,13 +39,13 @@
     "express": "^4.21.2",
     "jszip": "^3.10.2",
     "onnxruntime-node": "^1.31.1",
+    "tsx": "^4.19.3",
     "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.13.4",
-    "tsx": "^4.19.3",
     "typescript": "^5.7.3"
   }
 }

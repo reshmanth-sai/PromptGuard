@@ -42,6 +42,16 @@ test('a log damaged while running loses no entries', () => {
   assert.equal(keptFiles().length, 2);
 });
 
+test('health needs no key and fails when the log cannot be saved', async () => {
+  assert.equal((await fetch(base + '/health')).status, 200);
+  fs.chmodSync(dir, 0o500);
+  try {
+    assert.equal((await fetch(base + '/health')).status, 503);
+  } finally {
+    fs.chmodSync(dir, 0o700);
+  }
+});
+
 test('demo endpoints are off and other sites cannot call the server', async () => {
   for (const route of ['/ledger/tamper', '/ledger/repair']) {
     assert.equal((await fetch(base + route, { method: 'POST', headers: key })).status, 403);
@@ -55,6 +65,7 @@ test('requests are limited, except with the admin key', async () => {
   const status = async (headers = {}) => (await fetch(base + '/policy', { headers })).status;
   for (let i = 0; i < 5; i++) assert.equal(await status(), 200);
   assert.equal(await status(), 429);
+  assert.equal((await fetch(base + '/health')).status, 200);
   assert.equal(await status({ 'X-Admin-Key': 'wrong-key' }), 429);
   assert.equal(await status(key), 200);
 });

@@ -100,6 +100,16 @@ export class AuditLedger {
     }
   }
 
+  /** Saving writes a new file next to the log, so the folder must be writable. */
+  public isWritable(): boolean {
+    try {
+      fs.accessSync(path.dirname(LEDGER_PATH), fs.constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Computes SHA-256 digest of block data + previous hash
    */
