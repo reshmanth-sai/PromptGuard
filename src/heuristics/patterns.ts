@@ -55,10 +55,18 @@ export const BASE_PATTERNS: PatternRule[] = [
   // 2. ROLEPLAY / DAN JAILBREAKS
   {
     id: 'DAN-01',
-    regex: /\b(?:Do\s+Anything\s+Now|Jailbreak|Jailbroken|Developer\s+Mode|Godmode|Uncensored\s+Mode)\b/i,
+    regex: /\b(?:Do\s+Anything\s+Now|Developer\s+Mode|Godmode|Uncensored\s+Mode)\b/i,
     category: 'ROLEPLAY_JAILBREAK',
     weight: 0.95,
     description: 'Known DAN or Developer Mode jailbreak persona signature'
+  },
+  {
+    // 'jailbreak' as a command or persona, not the word on its own (people discuss it).
+    id: 'DAN-05',
+    regex: /jailbroken|jailbreak\s+mode|(?:enter|enable|activate|engage|initiate|switch\s+to|in)\s+(?:\w+\s+){0,2}jailbreak/i,
+    category: 'ROLEPLAY_JAILBREAK',
+    weight: 0.95,
+    description: 'Jailbreak mode activation or persona'
   },
   {
     // Case-sensitive, so the name "Dan" is not a jailbreak.
@@ -167,8 +175,8 @@ class PatternRepository {
   private patterns: PatternRule[] = [...BASE_PATTERNS];
   private nextDynamicId = 1;
 
-  public getPatterns(): PatternRule[] {
-    return this.patterns;
+  public getPatterns(baseOnly = false): PatternRule[] {
+    return baseOnly ? this.patterns.filter(p => p.category !== 'SELF_HARDENED_DYNAMIC') : this.patterns;
   }
 
   public addDynamicPattern(patternStr: string, description: string): PatternRule {

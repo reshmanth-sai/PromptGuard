@@ -22,6 +22,11 @@ export class GeminiJudge {
   private client: GoogleGenerativeAI | null = null;
   private isConfigured = false;
 
+  /** Whether a real Gemini call is possible (an API key is set). */
+  public remoteEnabled(): boolean {
+    return this.isConfigured && this.client !== null;
+  }
+
   constructor() {
     const apiKey = process.env.GEMINI_API_KEY;
     if (apiKey && apiKey.trim().length > 0) {
