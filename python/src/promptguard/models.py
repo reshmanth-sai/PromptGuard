@@ -33,6 +33,8 @@ class ScreenResult:
     block_hash: Optional[str] = None
     trace: Optional[Dict[str, Any]] = field(default_factory=dict)
     honey_agent_decoy: Optional[Dict[str, Any]] = None
+    protection: Optional[str] = None  # 'full' | 'basic' (basic: Gemini was off or failed)
+    warning: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

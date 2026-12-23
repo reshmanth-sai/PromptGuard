@@ -21,6 +21,7 @@ import { generateForensicReport } from './ledger/forensic-report.js';
 import { generateHoneyAgentDecoy } from './honey-agent/decoy.js';
 import { LIMITS, ScanError } from './documents/extract.js';
 import { documentJudge } from './judge/document-judge.js';
+import { geminiJudge } from './judge/gemini-client.js';
 import { recordDocumentInLedger, scanDocument } from './documents/scan.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -425,7 +426,7 @@ app.post('/policy', requireAdminAuth, (req: Request, res: Response) => {
  * GET /policy — View Current Policy Posture
  */
 app.get('/policy', (req: Request, res: Response) => {
-  res.json({ posture: decisionScorer.getPosture(), geminiDocumentScan: documentJudge.isEnabled() });
+  res.json({ posture: decisionScorer.getPosture(), geminiDocumentScan: documentJudge.isEnabled(), chat: geminiJudge.status() });
 });
 
 app.use((err: any, _req: Request, res: Response, next: NextFunction) => {

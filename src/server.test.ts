@@ -18,8 +18,9 @@ after(() => {
 test('GET /policy returns the current posture', async () => {
   const res = await fetch(base + '/policy');
   assert.equal(res.status, 200);
-  const body = (await res.json()) as { posture: string };
+  const body = (await res.json()) as { posture: string; chat: { protection: string } };
   assert.equal(body.posture, 'balanced');
+  assert.ok(['full', 'basic'].includes(body.chat.protection));
 });
 
 test('screening writes the ledger to LEDGER_PATH', async () => {
