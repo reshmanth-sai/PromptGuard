@@ -258,12 +258,12 @@ class PromptGuardClient:
         """Walks and cryptographically verifies the SHA-256 audit hash-chain."""
         data = self._get("/ledger/verify")
         return LedgerVerificationReport(
-            valid=bool(data.get("valid", False)),
-            total_blocks=int(data.get("totalBlocks", 0)),
-            broken_block_index=data.get("brokenBlockIndex"),
+            valid=bool(data.get("isValid", False)),
+            total_blocks=int(data.get("totalEntries", 0)),
+            broken_block_index=data.get("brokenIndex"),
             expected_hash=data.get("expectedHash"),
             actual_hash=data.get("actualHash"),
-            error=data.get("error")
+            error=None if data.get("isValid") else data.get("message")
         )
 
     def get_ledger(self) -> Dict[str, Any]:

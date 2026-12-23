@@ -23,10 +23,12 @@ async function send(path, options) {
   }
 }
 
-async function api(path, options = {}) {
+/** `ask: false` fails quietly when a key is needed, for requests the person didn't make. */
+async function api(path, { ask: mayAsk = true, ...options } = {}) {
   let res = await send(path, options);
   if (res.status === 401) {
     sessionStorage.removeItem('pgAdminKey');
+    if (!mayAsk) throw new Error('The record is protected. Open Activity and enter the operator key to see it.');
     const key = await askForKey();
     if (!key) throw new Error('This action needs the operator key.');
     sessionStorage.setItem('pgAdminKey', key);
@@ -241,7 +243,7 @@ $('disguises').addEventListener('click', (e) => {
 
 async function loadTotals() {
   try {
-    const { entries } = await api('/ledger');
+    const { entries } = await api('/ledger', { ask: false });
     const n = tally(entries);
     $('totals').innerHTML = n.all === 0
       ? '<div><h2>Your first check starts the record</h2><p class="soft">Totals will appear here as PromptGuard makes decisions.</p></div>'
@@ -318,7 +320,10 @@ async function scanFiles(files) {
   if (worst) selectDoc(docs.indexOf(worst));
 }
 
-api('/policy').then((p) => { $('geminiNotice').hidden = !p.geminiDocumentScan; }).catch(() => {});
+api('/policy').then((p) => {
+  $('geminiNotice').hidden = !p.geminiDocumentScan;
+  $('tamperDemo').hidden = !p.demo;
+}).catch(() => {});
 
 $('files').addEventListener('change', () => {
   const files = [...$('files').files];

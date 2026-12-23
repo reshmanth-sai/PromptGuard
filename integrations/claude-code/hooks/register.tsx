@@ -63,7 +63,11 @@ const setPosture = async ($: EngineInterface, api: Api, next: Posture) => {
 
 const verifyLedger = async ($: EngineInterface, api: Api) => {
   try {
-    const res = await $.http.fetch(`${api.server}/ledger/verify`)
+    const res = await $.http.fetch(`${api.server}/ledger/verify`, { headers: api.auth })
+    if (!res.ok) {
+      $.ui.toast(`PromptGuard: could not verify the ledger (HTTP ${res.status})`)
+      return
+    }
     const report = JSON.parse(res.text)
     await update($, ledgerOk, () => report.isValid === true)
     $.ui.toast(`PromptGuard: ${report.message}`)

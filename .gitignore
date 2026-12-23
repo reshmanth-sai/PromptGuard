@@ -41,7 +41,7 @@ __pycache__/
 .pytest_cache/
 
 # Runtime data
-data/ledger.json
+data/ledger.json*
 
 # Written by Claude Code when it loads the plugin
 integrations/claude-code/.claude-plugin/types/
