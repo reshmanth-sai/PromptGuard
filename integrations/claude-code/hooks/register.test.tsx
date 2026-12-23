@@ -104,7 +104,7 @@ test('a panel hidden in an earlier session starts hidden', async ($, on) => {
   await ui.unmount()
 })
 
-test('buttons change the posture and verify the ledger', async ($, on) => {
+test('buttons change the posture and verify the ledger', { options: { apiKey: 'k' } }, async ($, on) => {
   const calls = world(on)
   await start($)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -112,6 +112,7 @@ test('buttons change the posture and verify the ledger', async ($, on) => {
   expect(JSON.parse(calls.at(-1).body)).toEqual({ posture: 'strict' })
   expect(await ui.find({ key: 'posture-strict', text: /●/ })).toBeDefined()
   await ui.press({ key: 'verify' })
+  expect(calls.at(-1).headers['X-Admin-Key']).toBe('k')
   expect(await ui.find({ key: 'verify', text: /BROKEN/ })).toBeDefined()
   await ui.unmount()
 })

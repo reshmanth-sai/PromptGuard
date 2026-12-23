@@ -162,6 +162,15 @@ class TestPromptGuardClientAndDecorators(unittest.TestCase):
         self.assertEqual(captured[2].headers.get("X-filename"), "kredit-Pr%C3%BCfung.txt")
         self.assertEqual(captured[2].data, b"clean loan text")
 
+    def test_verify_ledger_reads_the_server_answer(self):
+        client = PromptGuardClient()
+        with patch.object(client, "_get", return_value={"isValid": True, "totalEntries": 3, "message": "intact"}):
+            report = client.verify_ledger()
+        self.assertEqual((report.valid, report.total_blocks, report.error), (True, 3, None))
+        with patch.object(client, "_get", return_value={"isValid": False, "totalEntries": 3, "brokenIndex": 1, "message": "changed"}):
+            report = client.verify_ledger()
+        self.assertEqual((report.valid, report.broken_block_index, report.error), (False, 1, "changed"))
+
     def test_scan_document_strict_fail_closed_when_server_offline(self):
         """Document scanning fails closed like screen() if PromptGuard server is down."""
         with self.assertRaises(PromptGuardUnavailableException) as ctx:

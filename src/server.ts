@@ -33,15 +33,19 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const ADMIN_API_KEY = process.env.ADMIN_API_KEY;
 const isProduction = process.env.NODE_ENV === 'production';
-const ALLOW_DEMO_ENDPOINTS = process.env.ALLOW_DEMO_ENDPOINTS !== 'false';
+// Demo endpoints change the audit log, so production has to ask for them.
+const ALLOW_DEMO_ENDPOINTS = isProduction ? process.env.ALLOW_DEMO_ENDPOINTS === 'true' : process.env.ALLOW_DEMO_ENDPOINTS !== 'false';
+const RATE_LIMIT = Number(process.env.RATE_LIMIT_PER_MINUTE) || 120;
 
 const corsOrigins = process.env.CORS_ORIGINS
   ?.split(',')
   .map((s) => s.trim())
   .filter(Boolean);
 
-app.use(cors(corsOrigins?.length ? { origin: corsOrigins } : undefined));
-app.use(express.json());
+// Without this, everyone behind a reverse proxy shares one address and one request limit.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
+
+app.use(cors({ origin: corsOrigins?.length ? corsOrigins : false }));
 
 // Serve static web UI
 app.use(express.static(path.resolve(__dirname, '../web')));
@@ -62,14 +66,37 @@ export function keyMatches(provided: string | undefined, expected: string): bool
   return crypto.timingSafeEqual(a, b);
 }
 
+function providedAdminKey(req: Request): string | undefined {
+  return (req.headers['x-admin-key'] as string) ||
+    (req.headers['x-operator-key'] as string) ||
+    req.headers.authorization?.replace(/^Bearer\s+/i, '');
+}
+
+/**
+ * Limits requests per address, which also slows key guessing. Callers with the admin key are not limited.
+ * shortcut: counts live in this process, move them to a shared store when running more than one server.
+ */
+const requestCounts = new Map<string, number>();
+setInterval(() => requestCounts.clear(), 60_000).unref();
+app.use((req, res, next) => {
+  if (ADMIN_API_KEY && keyMatches(providedAdminKey(req), ADMIN_API_KEY)) return next();
+  const address = req.ip ?? '';
+  const count = (requestCounts.get(address) ?? 0) + 1;
+  requestCounts.set(address, count);
+  if (count > RATE_LIMIT) {
+    res.setHeader('Retry-After', '60');
+    res.status(429).json({ error: 'TOO_MANY_REQUESTS', message: 'Too many requests. Wait a minute, then try again.' });
+    return;
+  }
+  next();
+});
+app.use(express.json());
+
 /**
  * Access Control Middleware for Administrative Endpoints
  */
 function requireAdminAuth(req: Request, res: Response, next: () => void) {
-  const providedKey = 
-    (req.headers['x-admin-key'] as string) || 
-    (req.headers['x-operator-key'] as string) ||
-    (req.headers.authorization ? req.headers.authorization.replace(/^Bearer\s+/i, '') : undefined);
+  const providedKey = providedAdminKey(req);
 
   if (ADMIN_API_KEY) {
     if (!providedKey || !keyMatches(providedKey, ADMIN_API_KEY)) {
@@ -350,7 +377,7 @@ app.post('/sign-operator', requireAdminAuth, (req: Request, res: Response) => {
 /**
  * GET /ledger — Inspect Full Hash-Chain
  */
-app.get('/ledger', (req: Request, res: Response) => {
+app.get('/ledger', requireAdminAuth, (req: Request, res: Response) => {
   const entries = auditLedger.getEntries();
   res.json({ count: entries.length, entries });
 });
@@ -358,7 +385,7 @@ app.get('/ledger', (req: Request, res: Response) => {
 /**
  * GET /ledger/verify — Walk and Cryptographically Validate Chain
  */
-app.get('/ledger/verify', (req: Request, res: Response) => {
+app.get('/ledger/verify', requireAdminAuth, (req: Request, res: Response) => {
   const report = auditLedger.verifyIntegrity();
   res.json(report);
 });
@@ -397,7 +424,7 @@ app.post('/ledger/repair', requireAdminAuth, (_req: Request, res: Response) => {
 /**
  * GET /ledger/:id/forensic-report — Export OWASP Top 10 Incident Brief
  */
-app.get('/ledger/:id/forensic-report', (req: Request, res: Response) => {
+app.get('/ledger/:id/forensic-report', requireAdminAuth, (req: Request, res: Response) => {
   const entry = auditLedger.getEntryById(String(req.params.id));
   if (!entry) {
     res.status(404).json({ error: 'Ledger record not found.' });
@@ -450,7 +477,7 @@ app.post('/suggestions/:id', requireAdminAuth, (req: Request, res: Response) => 
  * GET /policy — View Current Policy Posture
  */
 app.get('/policy', (req: Request, res: Response) => {
-  res.json({ posture: decisionScorer.getPosture(), geminiDocumentScan: documentJudge.isEnabled(), chat: { ...describeProtection(geminiJudge.status()), localModel: localModel.available() } });
+  res.json({ posture: decisionScorer.getPosture(), demo: ALLOW_DEMO_ENDPOINTS, geminiDocumentScan: documentJudge.isEnabled(), chat: { ...describeProtection(geminiJudge.status()), localModel: localModel.available() } });
 });
 
 app.use((err: any, _req: Request, res: Response, next: NextFunction) => {

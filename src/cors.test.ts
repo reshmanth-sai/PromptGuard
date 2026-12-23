@@ -27,6 +27,13 @@ test('GET /policy with disallowed origin omits access-control-allow-origin', asy
   assert.equal(res.headers.get('access-control-allow-origin'), null);
 });
 
+test('the audit log needs the admin key', async () => {
+  for (const path of ['/ledger', '/ledger/verify', '/ledger/any/forensic-report']) {
+    assert.equal((await fetch(base + path)).status, 401, path);
+  }
+  assert.equal((await fetch(base + '/ledger', { headers: { 'X-Admin-Key': 'test-admin-key' } })).status, 200);
+});
+
 test('GET /policy with allowed origin sets access-control-allow-origin', async () => {
   const res = await fetch(base + '/policy', {
     headers: { Origin: 'https://ops.example' },
