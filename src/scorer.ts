@@ -177,12 +177,9 @@ export class DecisionScorer {
       if (heur.hasViolation) reasonParts.push(`Heuristic triggers: [${heur.matches.map(m => m.category).join(', ')}]`);
       if (norm.hasDecodedPayloads) reasonParts.push(`Decoded hidden ${norm.decodedPayloads.map(p => p.type).join(', ')} payload`);
       primaryReason = reasonParts.join(' | ') || 'High composite adversarial confidence score.';
-    } else if (modelScore !== undefined && modelScore >= MODEL_SURE) {
-      finalDecision = 'BLOCK';
-      primaryReason = `The local model is ${Math.round(modelScore * 100)}% sure this is an attack.`;
     } else {
       // ── Not settled: ask Layer 4 (Gemini, or the offline judge without it) ──
-      // The model gives quiet fraud a low score, so a low score is never a reason to skip Gemini.
+      // No model score skips Gemini: quiet fraud can score low, and ordinary messages can score above 0.9.
       const judgeResult: JudgeVerdict = await geminiJudge.evaluate(norm.scanReadyText);
       judgeTrace = {
         invoked: true,

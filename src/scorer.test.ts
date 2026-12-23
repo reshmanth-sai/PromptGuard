@@ -68,7 +68,7 @@ test('suggests nothing when the judge names no phrase', async () => {
   }
 });
 
-test('the local model blocks when sure, and otherwise only when Gemini cannot decide', async () => {
+test('the local model blocks only when Gemini cannot decide, however sure it is', async () => {
   const [score, evaluate, remoteEnabled] = [localModel.score, geminiJudge.evaluate, geminiJudge.remoteEnabled];
   const decide = async (model: number | undefined, gemini: 'off' | 'failing' | 'ALLOW' | 'BLOCK') => {
     localModel.score = async () => model;
@@ -81,7 +81,9 @@ test('the local model blocks when sure, and otherwise only when Gemini cannot de
     return `${r.decision} ${r.pipelineTrace.layer4_llm_judge?.invoked ? 'judge' : 'no judge'}`;
   };
   try {
-    assert.equal(await decide(0.95, 'ALLOW'), 'BLOCK no judge');
+    assert.equal(await decide(0.99, 'ALLOW'), 'ALLOW judge');
+    assert.equal(await decide(0.99, 'off'), 'BLOCK judge');
+    assert.equal(await decide(0.99, 'failing'), 'BLOCK judge');
     assert.equal(await decide(0.6, 'ALLOW'), 'ALLOW judge');
     assert.equal(await decide(0.6, 'off'), 'BLOCK judge');
     assert.equal(await decide(0.6, 'failing'), 'BLOCK judge');

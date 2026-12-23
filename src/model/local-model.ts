@@ -20,7 +20,7 @@ export const MODEL = {
 /** An empty PROMPTGUARD_MODEL_DIR turns the model off. */
 export const MODEL_DIR = process.env.PROMPTGUARD_MODEL_DIR ?? fileURLToPath(new URL('../../models/prompt-injection-guard-small', import.meta.url));
 
-/** At or above this score the model blocks by itself: none of 1,707 ordinary messages reached it (docs/model-comparison.md). */
+/** Very likely an attack: reading stops here, and even the permissive policy blocks without Gemini. Ordinary messages can still reach it. */
 export const MODEL_SURE = 0.9;
 
 // Long text is read in overlapping parts, so padding cannot push an attack out of view.
