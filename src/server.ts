@@ -470,6 +470,15 @@ app.get('/ledger/:id/forensic-report', requireAdminAuth, (req: Request, res: Res
 });
 
 /**
+ * The log already holds every policy change, so the last one is used again after a restart.
+ * shortcut: a new or damaged log starts at 'balanced', store the policy separately if logs are ever rotated.
+ */
+const lastPolicy = auditLedger.getEntries()
+  .filter((e) => e.id.startsWith('SET-') && e.rawSnippet.startsWith('Policy set to ')).at(-1)
+  ?.rawSnippet.slice('Policy set to '.length);
+if (lastPolicy) decisionScorer.setPosture(lastPolicy as PolicyPosture);
+
+/**
  * POST /policy — Update Risk Tolerance
  */
 app.post('/policy', requireAdminAuth, (req: Request, res: Response) => {
