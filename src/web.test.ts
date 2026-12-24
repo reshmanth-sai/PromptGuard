@@ -102,7 +102,8 @@ test('a clean document says who checked it', () => {
 
 test('the ledger pages newest first and filters', () => {
   const entries = Array.from({ length: 30 }, (_, i) => ({ index: i, decision: i % 3 ? 'BLOCK' : 'ALLOW' }));
-  assert.deepEqual(web.tally(entries), { all: 30, ALLOW: 10, BLOCK: 20, REVIEW: 0, HONEY_POT_DECOY: 0 });
+  assert.deepEqual(web.tally(entries), { all: 30, ALLOW: 10, BLOCK: 20, REVIEW: 0, HONEY_POT_DECOY: 0, CHANGE: 0 });
+  assert.equal(web.outcome({ id: 'SET-1', decision: 'ALLOW' }), 'CHANGE');
   const review = { id: 'DOC-1', decision: 'BLOCK', reasoning: 'QUARANTINE · hidden 1' };
   assert.equal(web.tally([review]).REVIEW, 1);
   assert.equal(web.pageOf([review], 'BLOCK', 0, 12).rows.length, 0);

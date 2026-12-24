@@ -317,6 +317,7 @@ Open **`http://localhost:3000`** in your browser to access the security console.
 - `RATE_LIMIT_PER_MINUTE`: Requests allowed per address each minute without the admin key (default 120).
 - `TRUST_PROXY`: Number of reverse proxies in front of the server (e.g., `1`). Set it when you use one, or everyone shares one request limit.
 - `ALLOW_DEMO_ENDPOINTS`: The "tamper" and "repair" demo for the audit log. Off when `NODE_ENV=production` unless set to `true`; on otherwise unless set to `false`.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL`, `LOGIN_ALLOWED`: Turn on [Sign in with Google](#sign-in-with-google).
 - `OPERATOR_SECRET`: Signs operator approvals. Required when `NODE_ENV=production`.
 
 #### Run in production (Docker)
@@ -330,6 +331,19 @@ curl localhost:3000/health    # {"status":"ok"}
 - **Memory:** allow about 1 GB. Run one copy only, because each copy would keep its own audit log.
 - **Gemini:** the free plan allows few requests a day (500 when measured). After that, messages get basic protection, so use a paid plan.
 - **`GET /health`** needs no key. It answers 503 when the audit log cannot be saved.
+
+#### Sign in with Google
+People then use their own account in the console instead of a shared key, and the audit log records who changed the policy, approved a rule or signed an approval.
+
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients), create an OAuth client of type **Web application**.
+2. Add `<PUBLIC_URL>/auth/callback` as an authorized redirect URI, e.g. `https://promptguard.example.com/auth/callback`.
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_URL` (the address people open).
+4. Set `LOGIN_ALLOWED` to who may sign in: emails, or `@company.com` for everyone in that Google Workspace, separated by commas.
+
+- Everyone allowed in can do everything in the console. There are no separate roles.
+- A sign-in lasts 8 hours or until the server restarts. Someone who loses their Google account can stay signed in until then; restart the server to sign everyone out.
+- Programs keep using `ADMIN_API_KEY`. Don't share it with people.
+- Checking messages (`/screen`) still needs no sign-in.
 
 ### 2. Run Defense Benchmark Suite
 ```bash

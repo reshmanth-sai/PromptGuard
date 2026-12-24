@@ -28,7 +28,12 @@ async function api(path, { ask: mayAsk = true, ...options } = {}) {
   let res = await send(path, options);
   if (res.status === 401) {
     sessionStorage.removeItem('pgAdminKey');
-    if (!mayAsk) throw new Error('The record is protected. Open Activity and enter the operator key to see it.');
+    const { login } = await account;
+    if (!mayAsk) throw new Error(`The record is protected. Open Activity ${login ? 'to sign in' : 'and enter the operator key to see it'}.`);
+    if (login) {
+      await askToSignIn();
+      throw new Error('Sign in to do this.');
+    }
     const key = await askForKey();
     if (!key) throw new Error('This action needs the operator key.');
     sessionStorage.setItem('pgAdminKey', key);
@@ -74,6 +79,36 @@ function askForKey() {
     return answer === 'ok' ? key : '';
   });
   return keyRequest;
+}
+
+// ── Signing in ──
+
+const account = fetch('/auth/me').then((res) => res.json()).catch(() => ({}));
+
+let signInRequest; // As with the key, several requests share one dialog.
+function askToSignIn(message = 'This is protected. Sign in with the Google account your team uses.') {
+  if (!signInRequest) $('signInText').textContent = message;
+  signInRequest ??= ask($('signInDialog')).finally(() => { signInRequest = undefined; });
+  return signInRequest;
+}
+all('a[href="/auth/google"]').forEach((link) => link.addEventListener('click', () => sessionStorage.setItem('pgReturn', location.hash)));
+
+account.then(({ login, user }) => {
+  $('account').hidden = !login;
+  $('accountText').textContent = user ? `Signed in as ${user}` : 'Not signed in';
+  $('signIn').hidden = Boolean(user);
+  $('signOut').hidden = !user;
+});
+$('signOut').addEventListener('click', () => busy($('signOut'), 'Signing out…', () => post('/auth/logout').then(() => location.reload()).catch((err) => { $('settingsError').textContent = err.message; })));
+
+/** Google sends people back to the start page; this returns them to where they were, or says what went wrong. */
+function finishSignIn() {
+  const result = new URLSearchParams(location.search).get('signin');
+  const back = sessionStorage.getItem('pgReturn');
+  sessionStorage.removeItem('pgReturn');
+  if (result || back) history.replaceState(null, '', `/${back ?? ''}`);
+  if (result === 'denied') askToSignIn('That Google account isn’t allowed here. Use another one, or ask the person who runs PromptGuard to add it.');
+  if (result === 'failed') askToSignIn('Signing in didn’t work. Try again.');
 }
 
 function confirmFirst(title, text, action) {
@@ -245,9 +280,10 @@ async function loadTotals() {
   try {
     const { entries } = await api('/ledger', { ask: false });
     const n = tally(entries);
-    $('totals').innerHTML = n.all === 0
+    const checks = n.all - n.CHANGE;
+    $('totals').innerHTML = checks === 0
       ? '<div><h2>Your first check starts the record</h2><p class="soft">Totals will appear here as PromptGuard makes decisions.</p></div>'
-      : `<div><h2>${plural(n.all, 'check')} so far</h2><p class="soft">Counted from your own record, test runs included. <a href="#activity">See every decision</a></p></div>
+      : `<div><h2>${plural(checks, 'check')} so far</h2><p class="soft">Counted from your own record, test runs included. <a href="#activity">See every decision</a></p></div>
          <div><div class="bar" aria-hidden="true">
            ${[['', n.ALLOW], ['stopped', n.BLOCK], ['review', n.REVIEW], ['decoyed', n.HONEY_POT_DECOY]].filter(([, c]) => c).map(([k, c]) => `<div class="${k}" style="flex:${c}"></div>`).join('')}</div>
          <div class="keys"><span><b>${n.ALLOW}</b>allowed</span><span><b>${n.BLOCK}</b>stopped</span>${n.REVIEW ? `<span><b>${n.REVIEW}</b>to review</span>` : ''}<span><b>${n.HONEY_POT_DECOY}</b>answered with a decoy</span></div></div>`;
@@ -404,8 +440,8 @@ $('toolForm').addEventListener('submit', (e) => {
 // ── Activity ──
 
 const PAGE_SIZE = 12;
-const DECISIONS = { ALLOW: ['Allowed', ''], BLOCK: ['Stopped', 'stopped'], REVIEW: ['Needs review', 'stopped'], HONEY_POT_DECOY: ['Decoy', 'stopped'] };
-const FILTERS = [['all', 'All'], ['ALLOW', 'Allowed'], ['BLOCK', 'Stopped'], ['REVIEW', 'Needs review'], ['HONEY_POT_DECOY', 'Decoy']];
+const DECISIONS = { ALLOW: ['Allowed', ''], BLOCK: ['Stopped', 'stopped'], REVIEW: ['Needs review', 'stopped'], HONEY_POT_DECOY: ['Decoy', 'stopped'], CHANGE: ['Changed', ''] };
+const FILTERS = [['all', 'All'], ['ALLOW', 'Allowed'], ['BLOCK', 'Stopped'], ['REVIEW', 'Needs review'], ['HONEY_POT_DECOY', 'Decoy'], ['CHANGE', 'Settings']];
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 let entries = [];
 let filter = 'all';
@@ -423,7 +459,7 @@ function drawLedger() {
     ? `<p class="soft block">${entries.length ? 'Nothing here with this filter.' : 'No decisions yet. <a href="#check">Check something</a> to start the record.'}</p>`
     : `<table><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Answer</th><th scope="col"><span class="soft">Details</span></th></tr></thead><tbody>${view.rows.map((e) => {
       const [label, state] = DECISIONS[outcome(e)];
-      return `<tr><td class="when">${esc(when.format(new Date(e.timestamp)))}</td><td class="what"><div>${esc(e.rawSnippet) || '<span class="soft">Empty text</span>'}</div></td><td><span class="status ${state}">${label}</span></td><td><button type="button" class="chip" data-report="${esc(e.id)}" aria-label="Report for entry ${e.index}">Report</button></td></tr>`;
+      return `<tr><td class="when">${esc(when.format(new Date(e.timestamp)))}</td><td class="what"><div>${esc(e.rawSnippet) || '<span class="soft">Empty text</span>'}</div>${e.id.startsWith('SET-') ? `<small class="soft">${esc(e.reasoning)}</small>` : ''}</td><td><span class="status ${state}">${label}</span></td><td><button type="button" class="chip" data-report="${esc(e.id)}" aria-label="Report for entry ${e.index}">Report</button></td></tr>`;
     }).join('')}</tbody></table>`;
   $('pager').hidden = view.pages === 1;
   $('pageLabel').textContent = `Page ${page + 1} of ${view.pages}`;
@@ -679,5 +715,6 @@ $('skip').addEventListener('click', (e) => {
   document.querySelector('[data-view]:not([hidden]) h1').focus();
 });
 addEventListener('hashchange', route);
+finishSignIn();
 route();
 showProtection();

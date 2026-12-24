@@ -25,6 +25,7 @@ import { documentJudge } from './judge/document-judge.js';
 import { localModel } from './model/local-model.js';
 import { geminiJudge } from './judge/gemini-client.js';
 import { recordDocumentInLedger, scanDocument } from './documents/scan.js';
+import { authRoutes, loginEnabled, signedInUser } from './auth/google.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -99,11 +100,18 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json());
+app.use(authRoutes);
 
 /**
  * Access Control Middleware for Administrative Endpoints
  */
 function requireAdminAuth(req: Request, res: Response, next: () => void) {
+  const user = signedInUser(req);
+  if (user) {
+    res.locals.actor = user;
+    return next();
+  }
+
   const providedKey = providedAdminKey(req);
 
   if (ADMIN_API_KEY) {
@@ -114,7 +122,13 @@ function requireAdminAuth(req: Request, res: Response, next: () => void) {
       });
       return;
     }
+    res.locals.actor = 'the operator key';
     return next();
+  }
+
+  if (loginEnabled) {
+    res.status(401).json({ error: 'UNAUTHORIZED', message: 'Sign in to do this.' });
+    return;
   }
 
   // If in production and no ADMIN_API_KEY is configured, refuse privileged endpoints
@@ -128,7 +142,19 @@ function requireAdminAuth(req: Request, res: Response, next: () => void) {
 
   // Development / Demo Mode: permit with explicit warning header
   res.setHeader('X-PromptGuard-Demo-Mode', 'active-unauthenticated');
+  res.locals.actor = 'someone without a key (demo mode)';
   next();
+}
+
+/** Adds who changed what to the audit log. */
+function recordChange(res: Response, change: string) {
+  auditLedger.recordDecision({
+    id: `SET-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+    rawText: change,
+    layerScores: { layer0_evasionPenalty: 0, layer1_heuristicScore: 0, layer3_canaryBreached: false, compositeScore: 0 },
+    decision: 'ALLOW',
+    reasoning: `Done by ${res.locals.actor}.`
+  });
 }
 
 /**
@@ -364,6 +390,7 @@ app.post('/sign-operator', requireAdminAuth, (req: Request, res: Response) => {
     return;
   }
 
+  recordChange(res, `Approval signed: ${JSON.stringify(payload)}`);
   if (replayProtected) {
     const envelope = createSignedEnvelope(payload);
     res.json({
@@ -452,6 +479,7 @@ app.post('/policy', requireAdminAuth, (req: Request, res: Response) => {
     return;
   }
   decisionScorer.setPosture(posture as PolicyPosture);
+  recordChange(res, `Policy set to ${posture}`);
   res.json({
     posture: decisionScorer.getPosture(),
     message: `Policy successfully adjusted to ${posture}.`
@@ -478,6 +506,7 @@ app.post('/suggestions/:id', requireAdminAuth, (req: Request, res: Response) => 
     res.status(404).json({ error: 'NOT_FOUND', message: 'That suggestion is no longer waiting.' });
     return;
   }
+  recordChange(res, `Rule ${req.body.approve ? 'approved' : 'rejected'}: ${suggestion.phrase}`);
   res.json({ suggestion, approved: req.body.approve });
 });
 
