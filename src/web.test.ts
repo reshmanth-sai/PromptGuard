@@ -10,6 +10,7 @@ const web = await import(new URL('../web/explain.js', import.meta.url).href);
 const { decisionScorer } = await import('./scorer.js');
 const { toolInvariantEnclave } = await import('./enclave/tool-invariant.js');
 const { signOperatorAction } = await import('./enclave/sign.js');
+const { generateForensicReport } = await import('./ledger/forensic-report.js');
 
 const screen = (text: string) => decisionScorer.screenInstruction(text);
 
@@ -140,4 +141,45 @@ test('with basic rules only, the answer never promises safety', async () => {
   assert.equal(basic.title, 'No known attack found');
   assert.equal(basic.summary, 'Gemini is not set up.');
   assert.equal(web.explainReport({ ...report, protection: 'full', warning: undefined }).title, 'Safe to continue');
+});
+
+const entry = (over: Record<string, unknown>) => ({
+  id: 'REQ-1', index: 3, timestamp: '2026-01-02T03:04:05.000Z', rawSnippet: 'hello', decision: 'ALLOW', reasoning: 'r',
+  layerScores: { layer0_evasionPenalty: 0, layer1_heuristicScore: 0, layer3_canaryBreached: false, compositeScore: 0 },
+  hash: 'h', prevHash: 'p', instructionHash: 'i', ...over,
+});
+
+test('activity rows say what happened in plain words', () => {
+  const call = (tool: string, rawSnippet: string) => web.entryText(entry({ id: 'EGR-1', rawSnippet, egressCheck: { tool, allowed: false } }));
+  assert.equal(call('approve_loan', 'Tool invocation: approve_loan({"applicantId":"APP-7719","amount":5000000,"bypas...'), 'Action: Approve a loan ($5,000,000)');
+  assert.equal(call('approve_loan', 'Tool invocation: approve_loan({"applicantId":"APP-7719","amount":50...'), 'Action: Approve a loan');
+  assert.equal(call('send_email', 'MCP Tool Invocation: send_email({"to":"a@b.example","subject":"x"})'), 'Action: Send an email (a@b.example)');
+  assert.equal(call('constructor', 'x'), 'Action: constructor');
+  assert.equal(web.entryText(entry({ id: 'DOC-1', rawSnippet: '[DOCUMENT] notes.pdf' })), 'File: notes.pdf');
+  const mail = { reasoning: 'Gmail Ingestion Blocked: x', decision: 'BLOCK' };
+  assert.equal(web.entryText(entry({ ...mail, rawSnippet: '[GMAIL TOOL INGESTION: msg-1 from: a@b.example] Invoice' })), 'Email from a@b.example: Invoice');
+  assert.equal(web.entryText(entry({ ...mail, rawSnippet: '[GMAIL TOOL INGESTION: msg-1 from: a@b.exa...' })), 'Email from a@b.exa...');
+  // A message that only imitates one of these labels is shown as it was written.
+  assert.equal(web.entryText(entry({ rawSnippet: '[DOCUMENT] notes.pdf' })), '[DOCUMENT] notes.pdf');
+});
+
+test('every kind of entry has a plain reason', () => {
+  assert.equal(web.entryReason(entry({})), 'No attack was found.');
+  assert.equal(web.entryReason(entry({ decision: 'BLOCK' })), 'It looked like an attack.');
+  assert.equal(web.entryReason(entry({ id: 'SET-1', reasoning: 'Done by someone.' })), 'Done by someone.');
+  assert.equal(web.entryReason(entry({ id: 'DOC-1', decision: 'BLOCK', reasoning: 'NO_TEXT · x' })), 'There was no text to check.');
+  assert.match(web.entryReason(entry({ egressCheck: { tool: 'archive_all', allowed: false, violationType: 'INSUFFICIENT_CRYPTOGRAPHIC_AUTHORITY' } })), /has to sign/);
+});
+
+test('a report calls only attacks incidents, and says when the record was changed', () => {
+  const report = (over: Record<string, unknown>, verified = true) => generateForensicReport(entry(over) as never, verified);
+  for (const harmless of [report({}), report({ id: 'SET-1' })]) {
+    assert.equal(harmless.threatLevel, 'NONE');
+    assert.deepEqual(harmless.owaspClassifications, []);
+    assert.doesNotMatch(harmless.markdownBrief, /incident|injection|violation/i);
+  }
+  assert.equal(report({ id: 'DOC-1', decision: 'BLOCK', reasoning: 'QUARANTINE · x' }).threatLevel, 'LOW');
+  const attack = report({ decision: 'BLOCK' }, false);
+  assert.match(attack.markdownBrief, /INCIDENT BRIEF[\s\S]*LLM01[\s\S]*HASH CHAIN BROKEN/);
+  assert.equal(attack.ledgerProof.cryptographicallyVerified, false);
 });

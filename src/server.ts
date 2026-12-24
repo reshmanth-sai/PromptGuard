@@ -465,7 +465,7 @@ app.get('/ledger/:id/forensic-report', requireAdminAuth, (req: Request, res: Res
     res.status(404).json({ error: 'Ledger record not found.' });
     return;
   }
-  const report = generateForensicReport(entry);
+  const report = generateForensicReport(entry, auditLedger.verifyIntegrity().isValid);
   res.json(report);
 });
 
