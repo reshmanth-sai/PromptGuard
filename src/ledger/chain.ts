@@ -58,17 +58,32 @@ export class AuditLedger {
   }
 
   private loadChain() {
-    try {
-      if (fs.existsSync(LEDGER_PATH)) {
-        const raw = fs.readFileSync(LEDGER_PATH, 'utf-8');
-        this.chain = JSON.parse(raw);
-        return;
-      }
-    } catch {
-      // Initialize fresh
+    if (!fs.existsSync(LEDGER_PATH)) {
+      this.chain = [];
+      this.saveChain();
+      return;
     }
-    this.chain = [];
-    this.saveChain();
+    try {
+      const chain = JSON.parse(fs.readFileSync(LEDGER_PATH, 'utf-8'));
+      if (!Array.isArray(chain)) throw new Error('not a list of entries');
+      this.chain = chain;
+    } catch (err) {
+      this.setAsideDamagedFile(err);
+    }
+  }
+
+  /** Never overwrites a log it cannot read: the file is kept, and the entries still in memory carry on. */
+  private setAsideDamagedFile(err: unknown) {
+    const kept = `${LEDGER_PATH}.damaged-${Date.now()}`;
+    fs.renameSync(LEDGER_PATH, kept); // If this fails, stop here rather than write over the file.
+    console.error(`The audit log could not be read, so it was kept as ${kept}:`, err);
+    this.recordDecision({
+      id: `LEDGER-DAMAGED-${Date.now()}`,
+      rawText: '[AUDIT LOG] The log file was damaged',
+      layerScores: { layer0_evasionPenalty: 0, layer1_heuristicScore: 0, layer3_canaryBreached: false, compositeScore: 0 },
+      decision: 'BLOCK',
+      reasoning: `The audit log file could not be read. It was kept as ${path.basename(kept)}. Earlier entries may be missing here.`
+    });
   }
 
   private saveChain() {
@@ -82,6 +97,16 @@ export class AuditLedger {
       fs.renameSync(tmpPath, LEDGER_PATH);
     } catch (err) {
       console.error('Failed to save ledger file atomically:', err);
+    }
+  }
+
+  /** Saving writes a new file next to the log, so the folder must be writable. */
+  public isWritable(): boolean {
+    try {
+      fs.accessSync(path.dirname(LEDGER_PATH), fs.constants.W_OK);
+      return true;
+    } catch {
+      return false;
     }
   }
 

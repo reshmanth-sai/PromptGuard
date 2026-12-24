@@ -1,0 +1,7 @@
+# Only what the image needs, so keys and logs can never end up in it.
+*
+!package.json
+!package-lock.json
+!src
+!scripts/get-model.ts
+!web

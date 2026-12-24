@@ -206,7 +206,7 @@ Standard `stdio` MCP server exposing 5 tools to agent swarms (Claude Desktop, Cu
 
 ### Scenario 5: Audit Ledger Tamper Proof
 - **Attack:** An actor modifies a past entry in `data/ledger.json` from `BLOCK` to `ALLOW`.
-- **Detection:** Walking the ledger (`GET /ledger/verify`) recalculates each block's SHA-256 hash and compares `prevHash` links, detecting the mismatch at the altered index.
+- **Detection:** Walking the ledger (`GET /ledger/verify`) recalculates each block's SHA-256 hash and compares `prevHash` links, detecting the mismatch at the altered index. A log file that cannot be read is never overwritten: it is kept as `ledger.json.damaged-<time>`, and the new log starts with an entry that says so.
 - **Forensics:** Calling `GET /ledger/:id/forensic-report` exports an incident brief mapping the event to OWASP Top 10 for LLMs categories with the block's cryptographic hash.
 
 ---
@@ -312,7 +312,38 @@ npm start
 Open **`http://localhost:3000`** in your browser to access the security console.
 
 #### Configuration
-- `CORS_ORIGINS`: Comma-separated list of allowed CORS origins (e.g., `https://ops.example`). When unset, all origins are allowed.
+- `CORS_ORIGINS`: Comma-separated list of allowed CORS origins (e.g., `https://ops.example`). When unset, only the console itself can call the server from a browser.
+- `ADMIN_API_KEY`: Protects the audit log, documents, policy and rule approval. In production these are refused until it is set. Callers that send it have no request limit.
+- `RATE_LIMIT_PER_MINUTE`: Requests allowed per address each minute without the admin key (default 120).
+- `TRUST_PROXY`: Number of reverse proxies in front of the server (e.g., `1`). Set it when you use one, or everyone shares one request limit.
+- `ALLOW_DEMO_ENDPOINTS`: The "tamper" and "repair" demo for the audit log. Off when `NODE_ENV=production` unless set to `true`; on otherwise unless set to `false`.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL`, `LOGIN_ALLOWED`: Turn on [Sign in with Google](#sign-in-with-google).
+- `OPERATOR_SECRET`: Signs operator approvals. Required when `NODE_ENV=production`.
+
+#### Run in production (Docker)
+```bash
+cp .env.example .env          # then fill in the keys
+docker compose up -d --build --wait
+curl localhost:3000/health    # {"status":"ok"}
+```
+- **HTTPS:** the server speaks plain HTTP and only accepts connections from its own machine. Put a reverse proxy with HTTPS in front, and set `TRUST_PROXY=1`.
+- **Audit log:** kept in the `audit-log` volume, so it survives updates. Back it up. `docker compose down -v` deletes it.
+- **Memory:** allow about 1 GB. Run one copy only, because each copy would keep its own audit log.
+- **Gemini:** the free plan allows few requests a day (500 when measured). After that, messages get basic protection, so use a paid plan.
+- **`GET /health`** needs no key. It answers 503 when the audit log cannot be saved.
+
+#### Sign in with Google
+People then use their own account in the console instead of a shared key, and the audit log records who changed the policy, approved a rule or signed an approval.
+
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients), create an OAuth client of type **Web application**.
+2. Add `<PUBLIC_URL>/auth/callback` as an authorized redirect URI, e.g. `https://promptguard.example.com/auth/callback`.
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_URL` (the address people open).
+4. Set `LOGIN_ALLOWED` to who may sign in: emails, or `@company.com` for everyone in that Google Workspace, separated by commas.
+
+- Everyone allowed in can do everything in the console. There are no separate roles.
+- A sign-in lasts 8 hours or until the server restarts. Someone who loses their Google account can stay signed in until then; restart the server to sign everyone out.
+- Programs keep using `ADMIN_API_KEY`. Don't share it with people.
+- Checking messages (`/screen`) still needs no sign-in.
 
 ### 2. Run Defense Benchmark Suite
 ```bash

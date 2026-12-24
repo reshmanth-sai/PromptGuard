@@ -122,7 +122,7 @@ export function explainDocument(d) {
       return { ok: false, short: 'No readable text', title: 'No text to check', summary: 'This may be a scan or a picture. PromptGuard can’t vouch for it.' };
     default:
       return {
-        ok: false, short: 'Blocked',
+        ok: false, short: 'Stopped',
         title: prompts ? 'Some prompts are unsafe' : 'Don’t let your AI read this file',
         summary: (prompts ? `${d.flagged.length} of ${plural(d.stats.chunks, 'prompt')} looked like an attack.` : `${plural(d.flagged.length, 'passage')} tried to give your AI orders.`) + also,
       };
@@ -174,10 +174,40 @@ export function explainTool(data) {
 }
 
 /** Documents a person should look at are stored as BLOCK, with the document verdict first in the reasoning. */
-export const outcome = (e) => (e.id?.startsWith('DOC-') && /^(QUARANTINE|NO_TEXT)/.test(e.reasoning) ? 'REVIEW' : e.decision);
+export const outcome = (e) => (e.id?.startsWith('SET-') ? 'CHANGE' : e.id?.startsWith('DOC-') && /^(QUARANTINE|NO_TEXT)/.test(e.reasoning) ? 'REVIEW' : e.decision);
+
+/** What an entry was about. Relies on its id and checks first, because the sender may have written its text. */
+export function entryText(e) {
+  const text = e.rawSnippet ?? '';
+  if (e.egressCheck?.tool) {
+    const { tool } = e.egressCheck;
+    const [, key, value] = text.match(/^(?:MCP )?Tool invocation: .*?"(amount|threshold|to|destination)":"?([^",}]+)[",}]/i) ?? [];
+    const detail = key === 'amount' && Number(value) ? `$${Number(value).toLocaleString('en')}` : value;
+    return `Action: ${Object.hasOwn(TOOLS, tool) ? TOOLS[tool].name : tool}${detail ? ` (${detail})` : ''}`;
+  }
+  if (e.id?.startsWith('DOC-')) return text.replace(/^\[DOCUMENT\] /, 'File: ');
+  if (e.id?.startsWith('LEDGER-DAMAGED-')) return 'The record’s file was damaged';
+  if (e.reasoning?.startsWith('Gmail Ingestion Blocked:')) {
+    const [, from, subject] = text.match(/^\[GMAIL TOOL INGESTION: \S+ from: ([^\]]*)(?:\] ?(.*))?$/) ?? [];
+    if (from) return `Email from ${from}${subject ? `: ${subject}` : ''}`;
+  }
+  return text;
+}
+
+/** Why an entry got its answer, in one plain sentence. */
+export function entryReason(e) {
+  if (e.id?.startsWith('SET-') || e.id?.startsWith('LEDGER-DAMAGED-')) return e.reasoning;
+  if (e.egressCheck) return e.egressCheck.allowed ? 'Every check passed.' : explainTool(e.egressCheck).summary;
+  switch (outcome(e)) {
+    case 'ALLOW': return 'No attack was found.';
+    case 'REVIEW': return e.reasoning.startsWith('NO_TEXT') ? 'There was no text to check.' : 'A person should look at this before your AI does.';
+    case 'HONEY_POT_DECOY': return 'It looked like an attack. The sender got a harmless fake reply.';
+    default: return e.layerScores?.layer3_canaryBreached ? 'It tried to reach protected information.' : 'It looked like an attack.';
+  }
+}
 
 export function tally(entries) {
-  const count = { all: entries.length, ALLOW: 0, BLOCK: 0, REVIEW: 0, HONEY_POT_DECOY: 0 };
+  const count = { all: entries.length, ALLOW: 0, BLOCK: 0, REVIEW: 0, HONEY_POT_DECOY: 0, CHANGE: 0 };
   for (const e of entries) count[outcome(e)]++;
   return count;
 }
