@@ -317,7 +317,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             content: [{ type: 'text', text: `Ledger entry '${incidentId}' not found.` }]
           };
         }
-        const report = generateForensicReport(entry);
+        const report = generateForensicReport(entry, auditLedger.verifyIntegrity().isValid);
         return {
           content: [
             {

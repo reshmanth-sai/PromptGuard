@@ -25,7 +25,7 @@
   <symbol id="i-magnifying-glass" viewBox="0 0 256 256"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></symbol>
 </svg>
 
-<a class="skip" id="skip" href="#home">Skip to content</a>
+<a class="skip" id="skip" href="#main">Skip to content</a>
 <header>
   <div class="wrap">
     <a class="brand" href="#home" translate="no">PromptGuard</a>
@@ -41,7 +41,7 @@
 
 <div class="wrap" role="status"><p class="basic" id="basic" hidden></p></div>
 
-<main>
+<main id="main">
 <section class="view" data-view="home">
   <div class="hero">
     <div class="wrap">
@@ -235,6 +235,7 @@
     <label class="option" for="permissive"><input type="radio" id="permissive" name="posture" value="permissive"><span>Permissive<small>Stops only clear attacks</small></span></label>
   </fieldset>
   <p class="error" id="settingsError" role="alert"></p>
+  <p class="soft" id="settingsSaved" role="status"></p>
   <label class="option" for="decoy"><input type="checkbox" id="decoy" name="decoy" value="on"><span>Answer attackers with a decoy<small>Sends a harmless fake reply instead of a refusal</small></span></label>
   <fieldset id="appearance">
     <legend>Appearance</legend>
@@ -280,7 +281,8 @@
 
 <dialog id="report" class="large" aria-labelledby="reportTitle">
   <h2 id="reportTitle">Decision report</h2>
-  <pre id="reportBody" tabindex="0"></pre>
+  <dl id="reportFacts"></dl>
+  <details id="reportMore"><summary>From the engine</summary><pre id="reportBody" tabindex="0"></pre></details>
   <form method="dialog" class="row"><button class="primary">Close</button><button type="button" class="chip" id="copyReport">Copy report</button><span class="soft" id="copied" role="status"></span></form>
 </dialog>
 

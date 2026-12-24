@@ -46,7 +46,7 @@ ul, ol { padding: 0; list-style: none; }
 h1, h2, h3 { font-weight: 600; line-height: 1.08; letter-spacing: -.022em; text-wrap: balance; }
 h1 { font-size: clamp(34px, 4.6vw, 52px); }
 h2 { font-size: clamp(25px, 2.6vw, 32px); }
-h3 { font-size: 20px; line-height: 1.25; letter-spacing: -.01em; }
+h3, .verdict h2 { font-size: 20px; line-height: 1.25; letter-spacing: -.01em; }
 h1:focus { outline: 0; }
 p { text-wrap: pretty; }
 a { color: inherit; }
@@ -104,7 +104,7 @@ legend { margin-bottom: 8px; padding: 0; }
 .option:hover { border-color: var(--teal); }
 .option:has(:checked) { border-color: var(--teal); background: var(--tint); }
 .option:has(:focus-visible) { outline: 3px solid var(--teal); outline-offset: 3px; }
-.option input { flex: none; width: 19px; height: 19px; margin: 4px 0 0; accent-color: var(--teal); outline: 0; }
+.option input { flex: none; width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--teal); outline: 0; }
 .option small { display: block; color: var(--soft); font-size: 15px; }
 kbd { padding: 2px 7px; border: 1px solid; border-radius: 6px; font: inherit; font-size: 14px; opacity: .8; }
 
@@ -153,14 +153,14 @@ form div > label:not(.option) { display: block; margin-bottom: 8px; }
 
 /* Answers */
 .answer { min-height: 118px; margin-top: 20px; }
-.block .answer, #verifyAnswer, #docAnswer, #toolAnswer { min-height: 0; }
+.block .answer, #suggestions, #verifyAnswer, #docAnswer, #toolAnswer { min-height: 0; }
 #toolAnswer { margin-top: 0; }
-#verifyAnswer:empty { margin-top: 0; }
+#suggestions:empty, #verifyAnswer:empty { margin-top: 0; }
 .verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 13px; padding: 17px 19px; border-radius: var(--surface); background: var(--tint); overflow-wrap: anywhere; animation: rise .45s var(--ease); }
 .verdict > .icon { grid-row: span 2; width: 28px; height: 28px; fill: var(--teal); }
 .verdict.stopped { background: var(--stop-bg); }
 .verdict.stopped > .icon { fill: var(--stop); }
-.verdict.stopped h3 { color: var(--stop); }
+.verdict.stopped h2 { color: var(--stop); }
 .verdict > :nth-child(n + 4) { grid-column: 2; margin-top: 6px; }
 summary { width: max-content; padding: 8px 0; font-weight: 600; cursor: pointer; }
 dl { display: grid; gap: 10px; margin: 4px 0 0; font-size: 15.5px; }
@@ -220,6 +220,9 @@ dialog::backdrop { background: #0c2f3566; }
 dialog h2 { margin-bottom: 18px; font-size: 27px; }
 dialog form h2 { margin-bottom: 0; }
 #settings fieldset, #settings > .option { margin-bottom: 20px; }
+#settingsSaved:not(:empty) { margin-bottom: 20px; }
+#settings > form { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: 14px 28px 28px; background: var(--panel); }
+#reportMore { margin: 14px 0 18px; }
 pre { max-height: 56dvh; margin: 0 0 18px; padding: 18px; overflow: auto; border-radius: var(--control); background: var(--bg); font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .view { animation: rise .5s var(--ease); }
@@ -236,6 +239,7 @@ pre { max-height: 56dvh; margin: 0 0 18px; padding: 18px; overflow: auto; border
   header nav { flex: 1 0 100%; order: 3; justify-content: space-between; padding-bottom: 6px; }
   header nav a { padding: 9px 12px; }
   header .quiet span { position: absolute; right: 0; width: 1px; overflow: hidden; clip-path: inset(50%); }
+  #docs .item .status { grid-column: 1 / -1; }
   .tabs { gap: 0; justify-content: space-between; }
   .tabs .icon { display: none; }
   .tabs a { padding: 12px 8px; font-size: 16px; }

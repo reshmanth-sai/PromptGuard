@@ -154,7 +154,7 @@ export class PromptGuardClient {
   public getForensicReport(incidentId: string) {
     const entry = auditLedger.getEntryById(incidentId);
     if (!entry) throw new Error(`Ledger incident '${incidentId}' not found.`);
-    return generateForensicReport(entry);
+    return generateForensicReport(entry, auditLedger.verifyIntegrity().isValid);
   }
 }
 

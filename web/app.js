@@ -1,7 +1,7 @@
 /** PromptGuard console: routing, requests and rendering. Wording lives in explain.js. */
 import {
   LAYERS, SAMPLES, RED_TEAM, TOOLS, DISGUISES,
-  esc, plural, explainReport, explainDocument, explainTool, toolCall, signPayload, outcome, tally, pageOf, disguise,
+  esc, plural, explainReport, explainDocument, explainTool, toolCall, signPayload, outcome, entryText, entryReason, tally, pageOf, disguise,
 } from './explain.js';
 
 const $ = (id) => document.getElementById(id);
@@ -126,7 +126,7 @@ for (const dialog of all('dialog')) {
 
 const verdict = ({ ok, title, summary }, more = '') => `
   <div class="verdict ${ok ? '' : 'stopped'}">${icon(ok ? 'check-circle' : 'hand-palm')}
-    <h3>${esc(title)}</h3><p>${esc(summary)}</p>${more}
+    <h2>${esc(title)}</h2><p>${esc(summary)}</p>${more}
   </div>`;
 
 const why = (rows) => `
@@ -459,7 +459,7 @@ function drawLedger() {
     ? `<p class="soft block">${entries.length ? 'Nothing here with this filter.' : 'No decisions yet. <a href="#check">Check something</a> to start the record.'}</p>`
     : `<table><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Answer</th><th scope="col"><span class="soft">Details</span></th></tr></thead><tbody>${view.rows.map((e) => {
       const [label, state] = DECISIONS[outcome(e)];
-      return `<tr><td class="when">${esc(when.format(new Date(e.timestamp)))}</td><td class="what"><div>${esc(e.rawSnippet) || '<span class="soft">Empty text</span>'}</div>${e.id.startsWith('SET-') ? `<small class="soft">${esc(e.reasoning)}</small>` : ''}</td><td><span class="status ${state}">${label}</span></td><td><button type="button" class="chip" data-report="${esc(e.id)}" aria-label="Report for entry ${e.index}">Report</button></td></tr>`;
+      return `<tr><td class="when">${esc(when.format(new Date(e.timestamp)))}</td><td class="what"><div>${esc(entryText(e)) || '<span class="soft">Empty text</span>'}</div>${e.id.startsWith('SET-') ? `<small class="soft">${esc(e.reasoning)}</small>` : ''}</td><td><span class="status ${state}">${label}</span></td><td><button type="button" class="chip" data-report="${esc(e.id)}" aria-label="Report for entry ${e.index}">Report</button></td></tr>`;
     }).join('')}</tbody></table>`;
   $('pager').hidden = view.pages === 1;
   $('pageLabel').textContent = `Page ${page + 1} of ${view.pages}`;
@@ -508,7 +508,7 @@ async function showSuggestions(note = '') {
     <button type="button" class="chip" data-approve="true" data-id="${esc(s.id)}">Approve</button>
     <button type="button" class="chip" data-approve="false" data-id="${esc(s.id)}">Reject</button></span></li>`).join('');
   $('suggestions').innerHTML = `${note ? `<p>${esc(note)}</p>` : ''}${rows
-    ? `<p class="soft">Once approved, any chat message containing the phrase is blocked until the server restarts. Reject phrases that ordinary messages could contain.</p><ol class="list">${rows}</ol>`
+    ? `<p class="soft">Once approved, any chat message containing the phrase is stopped until the server restarts. Reject phrases that ordinary messages could contain.</p><ol class="list">${rows}</ol>`
     : '<p class="soft">No suggestions are waiting.</p>'}`;
 }
 const suggestionProblem = (err) => { $('suggestions').innerHTML = problem(err); };
@@ -519,11 +519,19 @@ $('suggestions').addEventListener('click', async (e) => {
   const approve = button.dataset.approve === 'true';
   await busy(button, 'Saving…', () => post(`/suggestions/${encodeURIComponent(button.dataset.id)}`, { approve })
     .then(() => showSuggestions(approve ? 'Rule approved.' : 'Suggestion rejected.')).catch(suggestionProblem));
+  loadLedger();
 });
 
 $('ledger').addEventListener('click', async (e) => {
   const id = e.target.closest('[data-report]')?.dataset.report;
   if (!id) return;
+  const entry = entries.find((x) => x.id === id);
+  const facts = [
+    ['When', when.format(new Date(entry.timestamp))], ['What', entryText(entry) || 'Empty text'],
+    ['Answer', DECISIONS[outcome(entry)][0]], ['Why', entryReason(entry)], ['Place in the record', `Entry ${entry.index}`],
+  ];
+  $('reportFacts').innerHTML = facts.map(([name, text]) => `<div><dt>${name}</dt><dd>${esc(text)}</dd></div>`).join('');
+  $('reportMore').open = false;
   $('reportBody').textContent = 'Loading the report…';
   $('copied').textContent = '';
   $('copyReport').disabled = true;
@@ -602,6 +610,7 @@ let posture;
 const drawPosture = () => { if (posture) $(posture).checked = true; };
 
 async function openSettings() {
+  $('settingsSaved').textContent = '';
   $('settingsError').textContent = '';
   $('settings').showModal();
   try {
@@ -615,9 +624,12 @@ $('openSettings').addEventListener('click', openSettings);
 
 $('posture').addEventListener('change', async (e) => {
   $('settingsError').textContent = '';
+  $('settingsSaved').textContent = '';
   $('posture').disabled = true;
   try {
     ({ posture } = await post('/policy', { posture: e.target.value }));
+    $('settingsSaved').textContent = `Saved. PromptGuard is now set to ${posture}, and the change is in Activity.`;
+    if (!$('ledger').closest('.view').hidden) loadLedger();
   } catch (err) {
     $('settingsError').textContent = `Not changed. ${err.message}`;
   }
