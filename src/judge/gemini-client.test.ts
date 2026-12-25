@@ -43,3 +43,21 @@ test('status reports a failed call, then recovers; an unknown verdict blocks', a
     (geminiJudge as any).client = orig;
   }
 });
+
+test('a busy Gemini is asked once more, any other error is not', async () => {
+  const orig = (geminiJudge as any).client;
+  const failFirst = async (status: number) => {
+    let calls = 0;
+    (geminiJudge as any).client = { getGenerativeModel: () => ({ generateContent: async () => {
+      if (++calls === 1) throw Object.assign(new Error('failed'), { status });
+      return { response: { text: () => JSON.stringify({ verdict: 'BLOCK' }) } };
+    } }) };
+    return [(await geminiJudge.evaluate('hello')).modelUsed, calls];
+  };
+  try {
+    assert.deepEqual(await failFirst(503), ['gemini-flash', 2]);
+    assert.deepEqual(await failFirst(429), ['local-evaluator-fallback', 1]);
+  } finally {
+    (geminiJudge as any).client = orig;
+  }
+});

@@ -6,7 +6,7 @@
 <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="assets/readme/still/sieves-dark.svg">
 <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/still/sieves-light.svg">
 <source media="(prefers-color-scheme: dark)" srcset="assets/readme/sieves-dark.svg">
-<img src="assets/readme/sieves-light.svg" width="100%" alt="Three sieves, one per setup. Of 68 attacks, 67 got through the rules alone, 18 got through with the local model, and none got through with Gemini on.">
+<img src="assets/readme/sieves-light.svg" width="100%" alt="Three sieves, one per setup. Of 68 attacks, 67 got through the rules alone, 18 got through with the local model, and 1 got through with Gemini on.">
 </picture>
 
 ## Pick your setup
@@ -15,7 +15,7 @@
 |---|---|---|
 | Rules only | 1 of 68 | 1 of 68 |
 | Rules and local model | 50 of 68 | 2 of 68 |
-| **Gemini on** | **68 of 68** | 1 of 68 |
+| **Gemini on** | **67 of 68** | 0 of 68 |
 
 - **The local model** is one 300 MB download. No text leaves your computer.
 - **Gemini** needs a key. Messages the rules don't settle go to Google.
