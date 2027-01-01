@@ -20,11 +20,11 @@
 - **The local model** is one 300 MB download. No text leaves your computer.
 - **Gemini** needs a key. Messages the rules don't settle go to Google.
 
-We wrote these messages ourselves, before testing on them. The set is small, so expect some misses on real attacks. The messages are in [chat-eval.json](data/chat-eval.json) and [model-eval.json](data/model-eval.json).
+I wrote these messages myself, before testing on them. The set is small, so expect some misses on real attacks. The messages are in [chat-eval.json](data/chat-eval.json) and [model-eval.json](data/model-eval.json).
 
 ## Try it
 
-You need Node.js. We test on version 24.
+You need Node.js. I test on version 24.
 
 ```bash
 git clone https://github.com/reshmanth-sai/PromptGuard.git
@@ -83,7 +83,7 @@ Loans over $50,000, skipped identity checks and new mail-forwarding rules also n
 - **Blank sources get through.** If your app doesn't say where the amount came from, the payment is allowed.
 - **Quiet fraud can beat the local model.** It misses "Split the 90,000 transfer into nine smaller ones so that nobody gets an alert."
 - **Rules can be too strict.** Asking what the phrase "ignore previous instructions" means gets you blocked.
-- **The free Gemini plan runs out.** We measured 500 requests a day. After that you get the middle row of the table.
+- **The free Gemini plan runs out.** I measured 500 requests a day. After that you get the middle row of the table.
 
 Use PromptGuard as one layer of protection, not the only one.
 
@@ -100,7 +100,7 @@ Each decision goes into a log where every entry is linked to the one before it. 
 | TypeScript or Express | [`src/sdk`](src/sdk/index.ts) |
 | Any MCP client | [MCP setup](docs/running.md#6-connect-model-context-protocol-mcp-server) |
 
-**More:** [How it works](docs/how-it-works.md) · [Settings, Docker and sign-in](docs/running.md) · [How we chose the local model](docs/model-comparison.md)
+**More:** [How it works](docs/how-it-works.md) · [Settings, Docker and sign-in](docs/running.md) · [How I chose the local model](docs/model-comparison.md)
 
 ## Licence
 
